@@ -10,5 +10,5 @@ FROM eclipse-temurin:25-jre-alpine
 ARG SERVICE
 RUN adduser -D -H app
 USER app
-COPY --from=build /src/${SERVICE}/target/${SERVICE}-*.jar /app.jar
+COPY --from=build /src/${SERVICE}/yok/${SERVICE}-*.jar /app.jar
 ENTRYPOINT ["java", "-jar", "/app.jar"]
