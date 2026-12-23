@@ -142,3 +142,4 @@ Outbox/Debezium ile asenkron bildirim `SPEC.md` 18. bölümdedir ve önce yapıl
 
 1. **Para başka bir işlemin blokesindeyse** ikinci işlem beklemez, hemen `INSUFFICIENT_FUNDS` ile reddedilir.
 2. **Hisse akışı `transfer` servisinin içindedir**; servisin adı değişmez.
+
