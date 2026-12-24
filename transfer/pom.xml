@@ -102,6 +102,11 @@
       <artifactId>temporal-testing</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.springframework.cloud</groupId>
+      <artifactId>spring-cloud-starter-contract-verifier</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -113,6 +118,30 @@
       <plugin>
         <groupId>io.github.ascopes</groupId>
         <artifactId>protobuf-maven-plugin</artifactId>
+      </plugin>
+      <!-- Tüketici sözleşmelerinden *ContractIT üretir (SPEC 21). `extensions` açılmaz: açılsaydı
+           ikinci bir jar (transfer-*-stubs.jar) da çıkar, Dockerfile hangisini alacağını bilemezdi. -->
+      <plugin>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+        <version>${spring-cloud-contract.version}</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>generateTests</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <contractsDirectory>${project.basedir}/../contracts/consumers</contractsDirectory>
+          <baseClassForTests>com.bank.transfer.ConsumerContractBase</baseClassForTests>
+          <basePackageForTests>com.bank.transfer.contract</basePackageForTests>
+          <nameSuffixForTests>ContractIT</nameSuffixForTests>
+          <testFramework>JUNIT5</testFramework>
+          <testMode>EXPLICIT</testMode>
+          <!-- Açıkken, clean yapılmayan derlemede üretilen testler sessizce kaybolabiliyor. -->
+          <incrementalContractTests>false</incrementalContractTests>
+        </configuration>
       </plugin>
     </plugins>
   </build>

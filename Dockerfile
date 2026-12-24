@@ -4,7 +4,7 @@
 FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -Dmaven.test.skip=true -pl '!e2e-tests' package
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -Dmaven.test.skip=true -pl '!e2e-tests,!mobile-client' package
 
 FROM eclipse-temurin:25-jre-alpine
 ARG SERVICE

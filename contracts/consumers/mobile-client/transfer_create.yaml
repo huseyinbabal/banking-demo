@@ -1,0 +1,24 @@
+name: transfer_is_accepted
+description: Uygulama havaleyi başlatır; dönen kimlikle sonucu sorgular.
+request:
+  method: POST
+  url: /transfers
+  headers:
+    Content-Type: application/json
+    Idempotency-Key: mobile-transfer-1
+  body:
+    senderIban: TR060006200000000000001001
+    receiverIban: TR540006400000000000002001
+    amount: "100.00"
+response:
+  status: 202
+  headers:
+    Content-Type: application/json
+  body:
+    transferId: 7d0f5c3e-2a4b-4a53-9c1e-0b8f6d1a2c34
+    status: PENDING
+  matchers:
+    body:
+      - path: $.transferId
+        type: by_regex
+        predefined: uuid

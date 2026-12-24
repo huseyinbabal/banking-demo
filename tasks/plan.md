@@ -61,9 +61,9 @@ flowchart LR
     125 --> 126 --> 127
 ```
 
-#1-#20, #32, #33, #43-#53, #58-#64 ve #69-#77 tamamlandı.
+#1-#20, #32, #33, #43-#53, #58-#64, #69-#77 ve #125 tamamlandı.
 
-**Sıradaki görev: #125.** Aşama 10, sırasıyla #127'e kadar. Aşama 1-8 bitti; #91 depo ayarıdır, onay ister ve bu sırayı bekletmez.
+**Sıradaki görev: #126.** Aşama 10, sırasıyla #127'e kadar. Aşama 1-8 bitti; #91 depo ayarıdır, onay ister ve bu sırayı bekletmez.
 
 **Paralel yapılabilir:** #11 bitince #12 ile #32; #16 bitince #17, #18 ve #33. #13-#16 aynı workflow kodunu değiştirdiği için sıralıdır. Aşama 8'de #69 bitince #70 ile #71, #71 bitince #73 ile #75 paraleldir; `transfer` geçişleri (#72, #74, #76) sıralıdır. Aşama 7 sıralıdır; her görev bir öncekinin kanıtına dayanır. #44 bitince #45 ve #48, #61 de bitince #47 paraleldir.
 

@@ -976,6 +976,7 @@ Etikette altı servisin de test edilmesinin iki nedeni var: PR'ların karşıla�
 | `contracts/`, kök `pom.xml`, `mvnw`, `.mvn/`, `.github/` | altısı da | altısı da |
 | `Dockerfile`, `.dockerignore`, `compose.yaml` | yok | altısı da |
 | `e2e-tests/`, `debezium/` | yok (lint, uçtan uca testleri derler) | yok |
+| `mobile-client/` | yok (testleri lint işinde her PR'da çalışır) | yok |
 | `*.md`, `tasks/`, `kafka-ui/`, `redocly.yaml`, `.gitignore` | yok | yok |
 | Listede olmayan her dosya | altısı da | altısı da |
 
@@ -983,7 +984,7 @@ Son satır bilinçlidir: yeni bir klasör unutulursa fazla test çalışır, eks
 
 ### 20.3 İşler
 
-- **Lint:** `./mvnw spotless:check`, artı `e2e-tests`'in derlenmesi. Uçtan uca testler PR'da çalışmadığı için en azından derlendikleri burada görülür.
+- **Lint:** `./mvnw spotless:check`, artı `e2e-tests`'in derlenmesi. Uçtan uca testler PR'da çalışmadığı için en azından derlendikleri burada görülür. Docker istemeyen `mobile-client` testleri de buradadır (21.4).
 - **Test:** servis başına `./mvnw -pl <servis> verify`; birim ve entegrasyon testleri birlikte. Testler Docker'ı runner'ın kendisinden kullanır.
 - **Docker imajı:** `docker buildx bake`, servis tanımlarını `compose.yaml`'dan okur; Maven derlemesi bütün servisler için bir kez çalışır. PR'da imaj yalnızca derlenir. Sürüm etiketinde `ghcr.io/huseyinbabal/banking-demo/<servis>` adıyla; commit SHA'sı, sürüm (`v1.0.0`) ve `latest` etiketiyle gönderilir. Bir test düşerse hiçbir imaj gönderilmez. `latest` yalnızca en büyük sürümün çalışmasında taşınır.
 - **Mimari:** Gönderilen imajlar `linux/amd64` ve `linux/arm64` içerir; GitHub makineleri amd64, geliştirici Mac'leri arm64'tür. Jar mimariden bağımsız olduğu için yalnızca son katman iki kez hazırlanır.
@@ -1098,7 +1099,7 @@ Kapsam dışı: dağıtım, `compose.yaml`'ın GHCR imajlarını kullanması, es
 
 ## 21. Değişiklik: müşteri uygulamasıyla contract test
 
-Durum: **onaylandı** (2026-12-24), henüz uygulanmadı.
+Durum: **onaylandı** (2026-12-24), uygulanıyor. Havale başlatma senaryosu iki tarafta da çalışıyor (#125).
 
 Bu bölüm `transfer`'in davranışını değiştirmez; müşteri uygulamasının güvendiği davranışı teste bağlar.
 
@@ -1148,6 +1149,8 @@ flowchart LR
 Spring Boot 4.1.2 ve Java 25 ile iki örnek sözleşmede denendi (2026-12-24): iki taraf da çalıştı. `failureCode` hem koddan hem `transfer.yaml`'dan silinince contract testi düştü.
 
 Eklentide `incrementalContractTests=false` verilir. Varsayılan ayarla, `clean` yapılmayan derlemede üretilen testler sessizce kayboluyordu (üç koşunun ikisinde); bu ayarla üçünde de çalıştılar.
+
+Eklentinin yalnızca `generateTests` adımı bağlanır, `extensions` açılmaz. Açılsaydı `transfer-*-stubs.jar` da üretilirdi ve `Dockerfile` hangi jar'ı alacağını bilemezdi. Stub jar'ına gerek yoktur; `mobile-client` sahte servisi doğrudan YAML'lardan üretir.
 
 ```text
 contracts/consumers/mobile-client/    sözleşmeler

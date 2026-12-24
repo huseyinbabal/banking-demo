@@ -21,6 +21,7 @@
     <module>e2e-tests</module>
     <module>fast-gateway</module>
     <module>fraud</module>
+    <module>mobile-client</module>
     <module>notification</module>
     <module>stock</module>
     <module>transfer</module>
@@ -31,6 +32,9 @@
     <jacoco.version>0.8.16</jacoco.version>
     <spotless.version>3.12.0</spotless.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
+    <!-- Contract'ın getirdiği 5.5.7, Groovy 5 ile gövdesiz isteklerde düşer (SPEC 21.4). -->
+    <rest-assured.version>7.0.1</rest-assured.version>
+    <spring-cloud-contract.version>5.0.3</spring-cloud-contract.version>
     <temporal.version>1.42.0</temporal.version>
   </properties>
 
@@ -50,6 +54,20 @@
         <groupId>io.temporal</groupId>
         <artifactId>temporal-testing</artifactId>
         <version>${temporal.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>rest-assured-bom</artifactId>
+        <version>${rest-assured.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-contract-dependencies</artifactId>
+        <version>${spring-cloud-contract.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>

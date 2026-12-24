@@ -30,6 +30,7 @@ class AffectedServicesTest(unittest.TestCase):
         for file in [
             "contracts/fraud.proto",
             "contracts/transfer.yaml",
+            "contracts/consumers/mobile-client/transfer_create.yaml",
             "pom.xml",
             "mvnw",
             "mvnw.cmd",
@@ -50,6 +51,8 @@ class AffectedServicesTest(unittest.TestCase):
         for file in [
             "e2e-tests/src/test/java/A.java",
             "e2e-tests/pom.xml",
+            "mobile-client/src/main/java/A.java",
+            "mobile-client/pom.xml",
             "debezium/transfer-outbox.json",
             "SPEC.md",
             "account/README.md",
@@ -75,8 +78,8 @@ class AffectedServicesTest(unittest.TestCase):
     def test_every_module_with_production_code_is_known(self):
         """Yeni servis listeye eklenmezse bu test düşer."""
         root = SCRIPTS.parents[1]
-        modules = sorted(path.parts[-3] for path in root.glob("*/src/main"))
-        self.assertEqual(sorted(SERVICES), modules)
+        modules = {path.parts[-3] for path in root.glob("*/src/main")}
+        self.assertEqual(set(SERVICES), modules - {"mobile-client"})
 
 
 class CommandLineTest(unittest.TestCase):

@@ -61,6 +61,9 @@ jobs:
       # Uçtan uca testler PR'da çalışmaz; en azından derlendikleri burada görülür.
       - name: Biçim ve derleme
         run: ./mvnw -B -ntp spotless:check test-compile
+      # Docker istemez ve saniyeler sürer; bu yüzden servis testleri arasında değil, burada.
+      - name: Mobil uygulamanın contract testleri
+        run: ./mvnw -B -ntp -pl mobile-client verify -Dspotless.check.skip=true
 
   test:
     name: test (${{ matrix.service }})
