@@ -32,6 +32,7 @@
     <spotless.version>3.12.0</spotless.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
     <temporal.version>1.42.0</temporal.version>
+    <apicurio-registry.version>3.4.0</apicurio-registry.version>
     <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
   </properties>
 
@@ -46,6 +47,11 @@
         <groupId>net.ttddyy.observation</groupId>
         <artifactId>datasource-micrometer-opentelemetry</artifactId>
         <version>${datasource-micrometer.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.apicurio</groupId>
+        <artifactId>apicurio-registry-protobuf-serde-kafka</artifactId>
+        <version>${apicurio-registry.version}</version>
       </dependency>
       <dependency>
         <groupId>com.networknt</groupId>
