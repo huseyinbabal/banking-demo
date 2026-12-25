@@ -44,6 +44,8 @@ spec:
                 secretKeyRef:
                   name: transfer-password
                   key: password
+            - name: SCHEMA_REGISTRY_URL
+              value: http://registry-app-service:8080/apis/registry/v3
             - name: SPRING_TEMPORAL_CONNECTION_TARGET
               value: temporal-frontend:7233
             - name: SPRING_GRPC_CLIENT_CHANNEL_ACCOUNT_TARGET

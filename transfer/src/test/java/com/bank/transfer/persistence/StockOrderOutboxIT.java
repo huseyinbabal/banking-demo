@@ -1,9 +1,13 @@
 package com.bank.transfer.persistence;
 
+import static com.bank.stockorder.events.v1.FailureCode.FAILURE_CODE_UNSPECIFIED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bank.stockorder.events.v1.Outcome;
+import com.bank.stockorder.events.v1.StockOrderFinished;
 import com.bank.transfer.InfrastructureTestConfiguration;
+import com.bank.transfer.ProtobufPayload;
 import com.bank.transfer.domain.Amount;
 import com.bank.transfer.domain.FailureCode;
 import com.bank.transfer.domain.Iban;
@@ -11,12 +15,7 @@ import com.bank.transfer.domain.IdempotencyKey;
 import com.bank.transfer.domain.StockPurchase;
 import com.bank.transfer.domain.Symbol;
 import com.bank.transfer.domain.TransferStatus;
-import com.networknt.schema.InputFormat;
-import com.networknt.schema.SchemaRegistry;
-import com.networknt.schema.SpecificationVersion;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,8 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Hisse emrinin sonucu ile olayı birlikte yazılır (SPEC-hisse 4.4). */
 @SpringBootTest(
@@ -44,10 +41,14 @@ class StockOrderOutboxIT {
 
   private final UUID id = UUID.randomUUID();
 
-  private record Event(String aggregateType, String type, String payload) {
+  private record Event(String aggregateType, String type, byte[] payload) {
 
-    JsonNode json() {
-      return JsonMapper.shared().readTree(payload);
+    StockOrderFinished message() {
+      try {
+        return StockOrderFinished.parseFrom(ProtobufPayload.messageOf(payload));
+      } catch (InvalidProtocolBufferException e) {
+        throw new AssertionError(e);
+      }
     }
   }
 
@@ -63,23 +64,22 @@ class StockOrderOutboxIT {
   }
 
   @Test
-  void completedOrderLeavesAnEventThatMatchesTheContract() throws IOException {
+  void completedOrderLeavesAnEventThatMatchesTheContract() {
     orders.complete(id);
 
     assertThat(statusOf(id)).isEqualTo(TransferStatus.COMPLETED);
     var event = onlyEvent();
     assertThat(event.aggregateType()).isEqualTo("stock-order");
     assertThat(event.type()).isEqualTo("StockOrderFinished");
-    assertMatchesContract(event);
-    var json = event.json();
-    assertThat(json.at("/orderId").asString()).isEqualTo(id.toString());
-    assertThat(json.at("/senderIban").asString()).isEqualTo("TR060006200000000000001001");
-    assertThat(json.at("/symbol").asString()).isEqualTo("THYAO");
-    assertThat(json.at("/quantity").asInt()).isEqualTo(3);
-    assertThat(json.at("/price").asString()).isEqualTo("123.45");
-    assertThat(json.at("/amount").asString()).isEqualTo("370.35");
-    assertThat(json.at("/outcome").asString()).isEqualTo("COMPLETED");
-    assertThat(json.at("/failureCode").isNull()).isTrue();
+    var message = event.message();
+    assertThat(message.getOrderId()).isEqualTo(id.toString());
+    assertThat(message.getSenderIban()).isEqualTo("TR060006200000000000001001");
+    assertThat(message.getSymbol()).isEqualTo("THYAO");
+    assertThat(message.getQuantity()).isEqualTo(3);
+    assertThat(message.getPrice()).isEqualTo("123.45");
+    assertThat(message.getAmount()).isEqualTo("370.35");
+    assertThat(message.getOutcome()).isEqualTo(Outcome.COMPLETED);
+    assertThat(message.getFailureCode()).isEqualTo(FAILURE_CODE_UNSPECIFIED);
   }
 
   @ParameterizedTest
@@ -92,21 +92,19 @@ class StockOrderOutboxIT {
         "STOCK_UNAVAILABLE",
         "INTERNAL_ERROR"
       })
-  void everyFailureCodeOfAnOrderIsInTheContract(FailureCode code) throws IOException {
+  void everyFailureCodeOfAnOrderIsInTheContract(FailureCode code) {
     orders.reject(id, code);
 
     var event = onlyEvent();
-    assertMatchesContract(event);
-    assertThat(event.json().at("/outcome").asString()).isEqualTo("REJECTED");
-    assertThat(event.json().at("/failureCode").asString()).isEqualTo(code.name());
+    assertThat(event.message().getOutcome()).isEqualTo(Outcome.REJECTED);
+    assertThat(event.message().getFailureCode().name()).isEqualTo(code.name());
   }
 
   @Test
-  void failedOrderLeavesAnEventToo() throws IOException {
+  void failedOrderLeavesAnEventToo() {
     orders.fail(id, FailureCode.STOCK_UNAVAILABLE);
 
-    assertMatchesContract(onlyEvent());
-    assertThat(onlyEvent().json().at("/outcome").asString()).isEqualTo("FAILED");
+    assertThat(onlyEvent().message().getOutcome()).isEqualTo(Outcome.FAILED);
   }
 
   @Test
@@ -130,19 +128,12 @@ class StockOrderOutboxIT {
 
     orders.complete(id);
 
-    assertThat(onlyEvent()).isEqualTo(first);
+    assertThat(onlyEvent()).usingRecursiveComparison().isEqualTo(first);
   }
 
   private void assertRefused(Runnable outcome) {
     assertThatThrownBy(outcome::run).isInstanceOf(DataIntegrityViolationException.class);
     assertThat(statusOf(id)).isEqualTo(TransferStatus.PENDING);
-  }
-
-  private static void assertMatchesContract(Event event) throws IOException {
-    var contract = Files.readString(Path.of("..", "contracts", "stock-order-events.schema.json"));
-    var schema =
-        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(contract);
-    assertThat(schema.validate(event.payload(), InputFormat.JSON)).as(event.payload()).isEmpty();
   }
 
   private Event onlyEvent() {
@@ -151,9 +142,9 @@ class StockOrderOutboxIT {
   }
 
   private List<Event> events() {
-    return jdbc.sql("SELECT aggregatetype, type, payload::text FROM outbox WHERE aggregateid = :id")
+    return jdbc.sql("SELECT aggregatetype, type, payload FROM outbox WHERE aggregateid = :id")
         .param("id", id.toString())
-        .query((row, number) -> new Event(row.getString(1), row.getString(2), row.getString(3)))
+        .query((row, number) -> new Event(row.getString(1), row.getString(2), row.getBytes(3)))
         .list();
   }
 

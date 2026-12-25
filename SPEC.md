@@ -563,7 +563,7 @@ Fraud, bloke, FAST, capture ve release doğrudan çağrıdır (gRPC, 19. bölüm
 | `aggregatetype` | `transfer` ya da `stock-order`; topic adını belirler |
 | `aggregateid` (benzersiz) | `transferId` ya da `orderId`; Kafka mesajının anahtarı olur |
 | `type` | `TransferFinished` ya da `StockOrderFinished` |
-| `payload` (`jsonb`) | Olayın içeriği |
+| `payload` (`bytea`) | Kafka'ya gidecek baytlar: şema kimliği ve Protobuf mesajı; eski satırlarda JSON metni |
 | `created_at` | Yazılma zamanı |
 | `traceparent` | Olayı doğuran isteğin izi (22.3.9); izlenmeyen işlerde ve eski satırlarda boş. Debezium bunu aynı adlı Kafka başlığına yazar |
 
@@ -571,7 +571,7 @@ Satırlar silinmez. Debezium'un okuma konumu kaybolursa olaylar bu tablodan yeni
 
 #### 18.3.2 Olay
 
-Topic `transfer.events`, 3 partition. Sözleşme: `contracts/transfer-events.schema.json` (JSON Schema 2020-12).
+Topic `transfer.events`, 3 partition. Sözleşme: `contracts/transfer_events.proto`; eski mesajlarınki `contracts/transfer-events.schema.json` (JSON Schema 2020-12).
 
 ```json
 {
@@ -586,6 +586,7 @@ Topic `transfer.events`, 3 partition. Sözleşme: `contracts/transfer-events.sch
 ```
 
 - Header'lar: `id` (olayın kimliği) ve `eventType` (`TransferFinished`).
+- **Mesaj Protobuf'tur** (`SPEC-schema-registry.md`); yukarıdaki JSON eski satırların biçimidir ve `notification` onu okumayı sürdürür.
 - `outcome` ve `failureCode` bugünkü bildirim isteğindeki anlamlarını korur.
 - Olay açık IBAN ve tutar taşır; bildirim metni bunlardan üretilir. Temporal geçmişinde yine bulunmazlar (AC-41). Kafka'da 7 gün saklanırlar.
 - Yeni alan eklenebilir, tüketici tanımadığı alanı yok sayar. Alan silmek ya da anlamını değiştirmek yeni bir `eventType` gerektirir.

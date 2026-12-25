@@ -2,6 +2,7 @@ package com.bank.transfer.workflow;
 
 import static org.awaitility.Awaitility.await;
 
+import com.bank.transfer.SchemaRegistryContainer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +34,7 @@ final class TransferProcesses {
           .withCommand("server", "start-dev", "--ip", "0.0.0.0", "--headless")
           .withExposedPorts(7233)
           .waitingFor(Wait.forSuccessfulCommand("temporal operator cluster health"));
+  private final SchemaRegistryContainer registry = new SchemaRegistryContainer();
   private final List<Process> processes = new ArrayList<>();
   private final List<String> command = new ArrayList<>();
   private JdbcClient jdbc;
@@ -47,6 +49,7 @@ final class TransferProcesses {
   void startInfrastructure(FakeParticipants participants, String... arguments) throws IOException {
     postgres.start();
     temporal.start();
+    registry.start();
     jdbc =
         JdbcClient.create(
             new DriverManagerDataSource(
@@ -62,6 +65,7 @@ final class TransferProcesses {
     command.add("--spring.datasource.url=" + postgres.getJdbcUrl());
     command.add("--spring.datasource.username=" + postgres.getUsername());
     command.add("--spring.datasource.password=" + postgres.getPassword());
+    command.add("--schema-registry.url=" + registry.url());
     command.add("--spring.temporal.connection.target=" + temporalAddress());
     command.addAll(List.of(arguments));
   }
@@ -87,6 +91,7 @@ final class TransferProcesses {
   void stop() {
     processes.forEach(Process::destroyForcibly);
     temporal.stop();
+    registry.stop();
     postgres.stop();
   }
 

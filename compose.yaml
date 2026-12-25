@@ -114,6 +114,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://transfer-db:5432/transfer
       SPRING_TEMPORAL_CONNECTION_TARGET: temporal:7233
+      SCHEMA_REGISTRY_URL: http://registry:8080/apis/registry/v3
       SPRING_GRPC_CLIENT_CHANNEL_ACCOUNT_TARGET: dns:///account:9182
       SPRING_GRPC_CLIENT_CHANNEL_FRAUD_TARGET: dns:///fraud:9282
       SPRING_GRPC_CLIENT_CHANNEL_FASTGATEWAY_TARGET: dns:///fast-gateway:9382
@@ -126,6 +127,9 @@ services:
       transfer-db:
         condition: service_healthy
       temporal:
+        condition: service_healthy
+      # Şemalarını açılışta kaydeder; registry yoksa açılmaz.
+      registry:
         condition: service_healthy
     healthcheck:
       <<: *healthy

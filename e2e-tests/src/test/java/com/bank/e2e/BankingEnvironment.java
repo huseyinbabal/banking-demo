@@ -37,13 +37,14 @@ import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Altı gerçek servis, altı veritabanı, Temporal, Kafka ve Debezium; hepsi ayrı konteynerde ve
- * rastgele portlarda. {@code transfer} ve {@code account} Compose'daki gibi üçer örnektir. Testler
- * tek ortamı paylaşır, her test kendi hesabını açar.
+ * Altı gerçek servis, altı veritabanı, Temporal, Kafka, Debezium ve Schema Registry; hepsi ayrı
+ * konteynerde ve rastgele portlarda. {@code transfer} ve {@code account} Compose'daki gibi üçer
+ * örnektir. Testler tek ortamı paylaşır, her test kendi hesabını açar.
  */
 final class BankingEnvironment {
 
   private static final HttpClient HTTP = HttpClient.newHttpClient();
+  private static final String REGISTRY_URL = "http://registry:8080/apis/registry/v3";
   private static final AtomicInteger ACCOUNT_NUMBERS = new AtomicInteger(5000);
   private static final AtomicInteger SYMBOL_NUMBERS = new AtomicInteger(100);
   // Ortam açılırken yukarıdaki alanları kullanır; en sonda durmalıdır.
@@ -82,6 +83,14 @@ final class BankingEnvironment {
               Wait.forSuccessfulCommand("curl -sf localhost:8083/connectors")
                   .withStartupTimeout(Duration.ofMinutes(3)));
 
+  private final GenericContainer<?> registry =
+      new GenericContainer<>("quay.io/apicurio/apicurio-registry:3.4.0")
+          .withNetwork(network)
+          .withNetworkAliases("registry")
+          .withEnv("APICURIO_RULES_GLOBAL_COMPATIBILITY", "BACKWARD")
+          .withExposedPorts(8080)
+          .waitingFor(Wait.forHttp("/apis/registry/v3/system/info"));
+
   final Service account = new Service("account", 8182, 3);
   final Service fraud = new Service("fraud", 8282, 1);
   final Service fastGateway = new Service("fast-gateway", 8382, 1);
@@ -103,7 +112,8 @@ final class BankingEnvironment {
         "max_slot_wal_keep_size=1GB");
     for (var instance : transfer.instances) {
       instance
-          .dependsOn(temporal)
+          .dependsOn(temporal, registry)
+          .withEnv("SCHEMA_REGISTRY_URL", REGISTRY_URL)
           .withEnv("SPRING_TEMPORAL_CONNECTION_TARGET", "temporal:7233")
           .withEnv("SPRING_GRPC_CLIENT_CHANNEL_ACCOUNT_TARGET", "dns:///account:9182")
           .withEnv("SPRING_GRPC_CLIENT_CHANNEL_FRAUD_TARGET", "dns:///fraud:9282")
@@ -111,7 +121,10 @@ final class BankingEnvironment {
           .withEnv("SPRING_GRPC_CLIENT_CHANNEL_STOCK_TARGET", "dns:///stock:9582");
     }
     for (var instance : notification.instances) {
-      instance.dependsOn(kafka.container).withEnv("SPRING_KAFKA_BOOTSTRAP_SERVERS", "kafka:9092");
+      instance
+          .dependsOn(kafka.container, registry)
+          .withEnv("SCHEMA_REGISTRY_URL", REGISTRY_URL)
+          .withEnv("SPRING_KAFKA_BOOTSTRAP_SERVERS", "kafka:9092");
     }
     // Örnekler birbirini beklemez: boş veritabanında migration'ları aynı anda çalıştırmak isterler.
     Startables.deepStart(
@@ -310,7 +323,10 @@ final class BankingEnvironment {
                 Wait.forSuccessfulCommand(
                     BIN + "kafka-topics.sh --bootstrap-server localhost:9092 --list"));
 
-    /** Topic'teki bütün olaylar; son olaydan sonra 5 sn yenisi gelmeyince döner. */
+    /**
+     * Topic'teki bütün olaylar; son olaydan sonra 5 sn yenisi gelmeyince döner. Mesajın yazı
+     * olmayan baytları {@code \x0A} gibi görünür, yoksa satır sonu sanılırlardı.
+     */
     List<Event> events(String topic) {
       var output =
           run(
@@ -320,7 +336,9 @@ final class BankingEnvironment {
                   + topic
                   + " --from-beginning --timeout-ms 5000"
                   + " --formatter-property print.headers=true"
-                  + " --formatter-property print.key=true 2>/dev/null");
+                  + " --formatter-property print.key=true"
+                  + " --formatter-property value.deserializer="
+                  + "org.apache.kafka.common.serialization.BytesDeserializer 2>/dev/null");
       return output.lines().map(Event::parse).toList();
     }
 

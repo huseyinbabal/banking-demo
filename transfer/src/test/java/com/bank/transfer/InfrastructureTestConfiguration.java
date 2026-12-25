@@ -8,7 +8,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Gerçek PostgreSQL ve gerçek Temporal. Aynı ayarlı testler tek uygulama bağlamını paylaşır.
+ * Gerçek PostgreSQL, Temporal ve Schema Registry. Aynı ayarlı testler tek uygulama bağlamını
+ * paylaşır.
  *
  * <p>Yalnızca {@code @Import} ile kullanılır. {@code @TestConfiguration} taşımaz; yoksa uygulamayı
  * kendisi açan testlerde (WorkflowStarterIT) paket taramasına takılır.
@@ -29,6 +30,16 @@ public class InfrastructureTestConfiguration {
         .withCommand("server", "start-dev", "--ip", "0.0.0.0", "--headless")
         .withExposedPorts(TEMPORAL_PORT)
         .waitingFor(Wait.forSuccessfulCommand("temporal operator cluster health"));
+  }
+
+  @Bean
+  SchemaRegistryContainer schemaRegistry() {
+    return new SchemaRegistryContainer();
+  }
+
+  @Bean
+  DynamicPropertyRegistrar schemaRegistryAddress(SchemaRegistryContainer schemaRegistry) {
+    return properties -> properties.add("schema-registry.url", schemaRegistry::url);
   }
 
   @Bean

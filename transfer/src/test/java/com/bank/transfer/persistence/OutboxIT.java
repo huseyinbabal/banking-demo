@@ -1,23 +1,22 @@
 package com.bank.transfer.persistence;
 
+import static com.bank.transfer.events.v1.FailureCode.FAILURE_CODE_UNSPECIFIED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bank.transfer.InfrastructureTestConfiguration;
+import com.bank.transfer.ProtobufPayload;
 import com.bank.transfer.domain.Amount;
 import com.bank.transfer.domain.FailureCode;
 import com.bank.transfer.domain.Iban;
 import com.bank.transfer.domain.IdempotencyKey;
 import com.bank.transfer.domain.TransferOrder;
+import com.bank.transfer.events.v1.Outcome;
+import com.bank.transfer.events.v1.TransferFinished;
 import com.bank.transfer.workflow.ParticipantActivities;
 import com.bank.transfer.workflow.TransferRecordActivities;
-import com.networknt.schema.InputFormat;
-import com.networknt.schema.SchemaRegistry;
-import com.networknt.schema.SpecificationVersion;
-import java.io.IOException;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -34,8 +33,6 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Havalenin sonucu ile olayı birlikte yazılır (SPEC 18.3.1). */
 @SpringBootTest(
@@ -54,10 +51,14 @@ class OutboxIT {
 
   private final UUID id = UUID.randomUUID();
 
-  private record Event(String aggregateType, String aggregateId, String type, String payload) {
+  private record Event(String aggregateType, String aggregateId, String type, byte[] payload) {
 
-    JsonNode json() {
-      return JsonMapper.shared().readTree(payload);
+    TransferFinished message() {
+      try {
+        return TransferFinished.parseFrom(ProtobufPayload.messageOf(payload));
+      } catch (InvalidProtocolBufferException e) {
+        throw new AssertionError(e);
+      }
     }
   }
 
@@ -70,7 +71,7 @@ class OutboxIT {
   }
 
   @Test
-  void ac38_completedTransferLeavesAnEventThatMatchesTheContract() throws IOException {
+  void ac38_completedTransferLeavesAnEventThatMatchesTheContract() {
     transfers.complete(id);
 
     assertThat(statusOf(id)).isEqualTo("COMPLETED");
@@ -78,24 +79,14 @@ class OutboxIT {
     assertThat(event.aggregateType()).isEqualTo("transfer");
     assertThat(event.aggregateId()).isEqualTo(id.toString());
     assertThat(event.type()).isEqualTo("TransferFinished");
-    assertMatchesContract(event);
-    var json = event.json();
-    assertThat(json.propertyNames())
-        .containsExactlyInAnyOrder(
-            "transferId",
-            "senderIban",
-            "receiverIban",
-            "amount",
-            "outcome",
-            "failureCode",
-            "occurredAt");
-    assertThat(json.at("/transferId").asString()).isEqualTo(id.toString());
-    assertThat(json.at("/senderIban").asString()).isEqualTo(SENDER);
-    assertThat(json.at("/receiverIban").asString()).isEqualTo(RECEIVER);
-    assertThat(json.at("/amount").asString()).isEqualTo("1234.50");
-    assertThat(json.at("/outcome").asString()).isEqualTo("COMPLETED");
-    assertThat(json.at("/failureCode").isNull()).isTrue();
-    assertThat(Instant.parse(json.at("/occurredAt").asString()))
+    var message = event.message();
+    assertThat(message.getTransferId()).isEqualTo(id.toString());
+    assertThat(message.getSenderIban()).isEqualTo(SENDER);
+    assertThat(message.getReceiverIban()).isEqualTo(RECEIVER);
+    assertThat(message.getAmount()).isEqualTo("1234.50");
+    assertThat(message.getOutcome()).isEqualTo(Outcome.COMPLETED);
+    assertThat(message.getFailureCode()).isEqualTo(FAILURE_CODE_UNSPECIFIED);
+    assertThat(Instant.ofEpochSecond(message.getOccurredAt().getSeconds()))
         .isBetween(Instant.now().minus(Duration.ofMinutes(1)), Instant.now());
   }
 
@@ -104,23 +95,21 @@ class OutboxIT {
   @EnumSource(
       mode = Mode.EXCLUDE,
       names = {"STOCK_REJECTED", "STOCK_UNAVAILABLE"})
-  void ac38_everyFailureCodeIsInTheContract(FailureCode code) throws IOException {
+  void ac38_everyFailureCodeIsInTheContract(FailureCode code) {
     transfers.reject(id, code);
 
     var event = onlyEvent();
-    assertMatchesContract(event);
-    assertThat(event.json().at("/outcome").asString()).isEqualTo("REJECTED");
-    assertThat(event.json().at("/failureCode").asString()).isEqualTo(code.name());
+    assertThat(event.message().getOutcome()).isEqualTo(Outcome.REJECTED);
+    assertThat(event.message().getFailureCode().name()).isEqualTo(code.name());
   }
 
   @Test
-  void ac38_failedTransferLeavesAnEventToo() throws IOException {
+  void ac38_failedTransferLeavesAnEventToo() {
     transfers.fail(id, FailureCode.FAST_UNAVAILABLE);
 
     var event = onlyEvent();
-    assertMatchesContract(event);
-    assertThat(event.json().at("/outcome").asString()).isEqualTo("FAILED");
-    assertThat(event.json().at("/failureCode").asString()).isEqualTo("FAST_UNAVAILABLE");
+    assertThat(event.message().getOutcome()).isEqualTo(Outcome.FAILED);
+    assertThat(event.message().getFailureCode().name()).isEqualTo("FAST_UNAVAILABLE");
   }
 
   @Test
@@ -145,25 +134,24 @@ class OutboxIT {
 
     transfers.complete(id);
 
-    assertThat(onlyEvent()).isEqualTo(first);
+    assertThat(onlyEvent()).usingRecursiveComparison().isEqualTo(first);
   }
 
   /**
    * Sonucu {@code outbox}'tan önceki kodla yazılmış havalenin olayını eski bildirim adımı yazar.
    */
   @Test
-  void ac60_oldNotificationStepWritesTheMissingEvent() throws IOException {
+  void ac60_oldNotificationStepWritesTheMissingEvent() {
     transfers.reject(id, FailureCode.FAST_REJECTED);
     jdbc.sql("DELETE FROM outbox WHERE aggregateid = :id").param("id", id.toString()).update();
 
     activities.notifyCustomer(id);
 
     var event = onlyEvent();
-    assertMatchesContract(event);
-    assertThat(event.json().at("/outcome").asString()).isEqualTo("REJECTED");
-    assertThat(event.json().at("/failureCode").asString()).isEqualTo("FAST_REJECTED");
+    assertThat(event.message().getOutcome()).isEqualTo(Outcome.REJECTED);
+    assertThat(event.message().getFailureCode().name()).isEqualTo("FAST_REJECTED");
     activities.notifyCustomer(id);
-    assertThat(onlyEvent()).isEqualTo(event);
+    assertThat(onlyEvent()).usingRecursiveComparison().isEqualTo(event);
   }
 
   @Test
@@ -188,7 +176,7 @@ class OutboxIT {
     records.markNotificationFailed(id);
 
     assertThat(transfers.find(id)).isEqualTo(before);
-    assertThat(onlyEvent()).isEqualTo(event);
+    assertThat(onlyEvent()).usingRecursiveComparison().isEqualTo(event);
   }
 
   /**
@@ -221,13 +209,6 @@ class OutboxIT {
     assertThat(statusOf(id)).isEqualTo("PENDING");
   }
 
-  private static void assertMatchesContract(Event event) throws IOException {
-    var contract = Files.readString(Path.of("..", "contracts", "transfer-events.schema.json"));
-    var schema =
-        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(contract);
-    assertThat(schema.validate(event.payload(), InputFormat.JSON)).as(event.payload()).isEmpty();
-  }
-
   private Event onlyEvent() {
     assertThat(events()).hasSize(1);
     return events().getFirst();
@@ -236,12 +217,12 @@ class OutboxIT {
   private List<Event> events() {
     return jdbc.sql(
             """
-            SELECT aggregatetype, aggregateid, type, payload::text
+            SELECT aggregatetype, aggregateid, type, payload
             FROM outbox WHERE aggregateid = :id
             """)
         .param("id", id.toString())
         .query((row, number) ->
-            new Event(row.getString(1), row.getString(2), row.getString(3), row.getString(4)))
+            new Event(row.getString(1), row.getString(2), row.getString(3), row.getBytes(4)))
         .list();
   }
 

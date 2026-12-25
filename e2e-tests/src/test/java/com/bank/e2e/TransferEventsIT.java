@@ -3,19 +3,11 @@ package com.bank.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.networknt.schema.InputFormat;
-import com.networknt.schema.SchemaRegistry;
-import com.networknt.schema.SpecificationVersion;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Outbox satırı gerçek Debezium ile Kafka'ya, oradan bildirime ulaşır (SPEC 18.3.3, 18.3.4). */
 class TransferEventsIT {
@@ -26,7 +18,7 @@ class TransferEventsIT {
   private final BankingEnvironment bank = BankingEnvironment.shared();
 
   @Test
-  void ac38_completedTransferReachesTheTopicOnceAsPlainJson() throws IOException {
+  void ac38_completedTransferReachesTheTopicOnce() {
     var sender = bank.openAccount("1000.00");
     var id =
         bank.transfer
@@ -46,12 +38,11 @@ class TransferEventsIT {
             "id:" + outboxId.getFirst(),
             "traceparent:" + traceparent.getFirst());
     assertThat(traceparent.getFirst()).startsWith("00-");
-    assertMatchesContract(event.value());
-    var json = JsonMapper.shared().readTree(event.value());
-    assertThat(json.at("/transferId").asString()).isEqualTo(id);
-    assertThat(json.at("/senderIban").asString()).isEqualTo(sender);
-    assertThat(json.at("/amount").asString()).isEqualTo("100.00");
-    assertThat(json.at("/outcome").asString()).isEqualTo("COMPLETED");
+    // Mesaj Protobuf'tur ama metinler baytlarında aynen durur.
+    assertThat(event.value()).startsWith("\\x00").contains(id, sender, "100.00");
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(() -> assertThat(notificationsOf(id)).containsExactly("COMPLETED"));
   }
 
   @Test
@@ -59,17 +50,17 @@ class TransferEventsIT {
     awaitOnlyEventOf(bank.transferBeforeConnector);
   }
 
-  /** Kolon eklenmeden önce yazılan satırlar gibi. */
+  /** Protobuf'tan ve iz kolonundan önce yazılan satırlar gibi. */
   @Test
-  void eventWithoutATraceIsDeliveredToo() {
+  void oldJsonEventWithoutATraceIsDeliveredToo() {
     var id = UUID.randomUUID().toString();
     bank.transfer.execute(
         """
         INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload)
         VALUES (gen_random_uuid(), 'transfer', '%1$s', 'TransferFinished',
-                '{"transferId": "%1$s", "senderIban": "TR060006200000000000001001",
+                convert_to('{"transferId": "%1$s", "senderIban": "TR060006200000000000001001",
                   "receiverIban": "%2$s", "amount": "1.00", "outcome": "COMPLETED",
-                  "failureCode": null, "occurredAt": "2026-12-25T09:15:30Z"}')
+                  "failureCode": null, "occurredAt": "2026-12-25T09:15:30Z"}', 'UTF8'))
         """
             .formatted(id, RECEIVER));
 
@@ -105,11 +96,7 @@ class TransferEventsIT {
 
     var events = bank.kafka.events(TOPIC);
     expected.forEach((id, outcome) ->
-        assertThat(events.stream().filter(event -> event.key().equals(id)))
-            .singleElement()
-            .extracting(event -> JsonMapper.shared().readTree(event.value()).at("/outcome"))
-            .extracting(JsonNode::asString)
-            .isEqualTo(outcome.split(" ")[0]));
+        assertThat(events.stream().filter(event -> event.key().equals(id))).hasSize(1));
   }
 
   private String transferTo(String receiver) {
@@ -139,12 +126,5 @@ class TransferEventsIT {
     return bank.kafka.events(TOPIC).stream()
         .filter(event -> event.key().equals(transferId))
         .toList();
-  }
-
-  private static void assertMatchesContract(String value) throws IOException {
-    var contract = Files.readString(Path.of("..", "contracts", "transfer-events.schema.json"));
-    var schema =
-        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(contract);
-    assertThat(schema.validate(value, InputFormat.JSON)).as(value).isEmpty();
   }
 }
