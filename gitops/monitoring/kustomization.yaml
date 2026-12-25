@@ -28,6 +28,7 @@ configMapGenerator:
     namespace: monitoring
     files:
       - dashboards/jvm-dashboard.json
+      - dashboards/k6-dashboard.json
       - dashboards/kafka-dashboard.json
       - dashboards/postgresql-dashboard.json
       - dashboards/services-dashboard.json

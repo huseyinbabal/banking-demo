@@ -155,17 +155,24 @@ SCENARIOS = {
 }
 
 
+def for_run(spec, run, seconds):
+    """Yükün tanımına bu koşunun adını ve süresini yazar; Grafana koşuları adıyla ayırır."""
+    values = {"RUN": run, "DURATION_SECONDS": str(seconds)}
+    env = [e | {"value": values.get(e["name"], e["value"])} for e in spec["runner"]["env"]]
+    return spec | {
+        "arguments": spec["arguments"].replace("testid=local", f"testid={run}"),
+        "initializer": spec["initializer"] | {"env": env},
+        "runner": spec["runner"] | {"env": env},
+    }
+
+
 def start_load(run, seconds):
     kubectl("delete", "testrun", "transfer-load", "--ignore-not-found", "--wait=true")
     wait("eski yükün silinmesi", lambda: not get("pods", "-l", "k6_cr=transfer-load")["items"], 60)
     folder = str(Path(__file__).parent)
     for item in json.loads(kubectl("apply", "--dry-run=client", "-o", "json", "-k", folder))["items"]:
         if item["kind"] == "TestRun":
-            env = [
-                {"name": "RUN", "value": run},
-                {"name": "DURATION_SECONDS", "value": str(seconds)},
-            ]
-            item["spec"]["runner"]["env"] = item["spec"]["initializer"]["env"] = env
+            item["spec"] = for_run(item["spec"], run, seconds)
         kubectl("apply", "-f", "-", stdin=json.dumps(item))
 
 

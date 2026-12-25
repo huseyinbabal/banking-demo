@@ -1373,11 +1373,12 @@ External Secrets Operator, Vault'taki sırları Kubernetes Secret'ına yazar. İ
 
 #### 22.3.12 Ölçümler ve panolar
 
-Servislerin, PostgreSQL'in ve Kafka'nın ölçümleri Prometheus'ta toplanır. Panoları Grafana'da `banking` klasöründedir: Servisler, JVM, PostgreSQL ve Kafka.
+Servislerin, PostgreSQL'in ve Kafka'nın ölçümleri Prometheus'ta toplanır. Panoları Grafana'da `banking` klasöründedir: Servisler, JVM, PostgreSQL, Kafka ve k6 yük testi.
 
 - **Servisler** ölçümlerini `/actuator/prometheus`'ta verir; her pod ayrı okunur. Actuator'dan yalnızca `health` ve `prometheus` açıktır.
 - **PostgreSQL** ölçümlerini CloudNativePG'nin kendisi verir. Failover, PostgreSQL panosundaki "Primary hangisi" panelinde görülür.
 - **İş sonuçları:** `transfer`, sonuçlanan havale ve hisse emirlerini `bank_results_total` ile sayar (`kind`, `outcome`, `failure_code`). Yeniden denenen bir adım aynı sonucu iki kez sayabilir; kesin sayı veritabanındadır.
+- **k6** ölçümlerini koşu sürerken Prometheus'a kendisi yazar; pano koşuları adıyla (`testid`) ayırır. Müşterinin gördüğü süreyi ve sonucu gösterir, servislerinki kendi panolarındadır.
 - **IBAN ve kimlik etiket olmaz:** Adresler kalıbıyla görünür (`/accounts/{iban}`).
 - **Panolar depodadır**, Grafana'da değiştirilemez. Ölçümler bir gün tutulur (22.3.8).
 
