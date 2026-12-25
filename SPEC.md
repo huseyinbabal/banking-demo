@@ -987,6 +987,7 @@ Son satır bilinçlidir: yeni bir klasör unutulursa fazla test çalışır, eks
 ### 20.3 İşler
 
 - **Lint:** `./mvnw spotless:check`, artı `e2e-tests`'in derlenmesi. Uçtan uca testler PR'da çalışmadığı için en azından derlendikleri burada görülür. `gitops/` manifestleri de burada denetlenir (22.4), alarm kuralları da burada sınanır (22.3.13).
+  - **Protobuf uyumluluğu:** PR'da `contracts/*.proto`, `buf breaking` ile hedef daldakilerle karşılaştırılır (`contracts/buf.yaml`). Alan eklenebilir; alanın numarası, tipi ve adı değişemez, gRPC çağrısı silinemez. Silinen alanın numarası ve adı `reserved` yapılır. Schema Registry olay şemalarını yine de açılışta denetler; gRPC sözleşmelerini yalnızca bu adım korur.
 - **Test:** servis başına `./mvnw -pl <servis> verify`; birim ve entegrasyon testleri birlikte. Testler Docker'ı runner'ın kendisinden kullanır.
 - **Docker imajı:** `docker buildx bake`, servis tanımlarını `compose.yaml`'dan okur; Maven derlemesi bütün servisler için bir kez çalışır. PR'da imaj yalnızca derlenir. Sürüm etiketinde `ghcr.io/huseyinbabal/banking-demo/<servis>` adıyla; commit SHA'sı, sürüm (`v1.0.0`) ve `latest` etiketiyle gönderilir. Bir test düşerse hiçbir imaj gönderilmez. `latest` yalnızca en büyük sürümün çalışmasında taşınır.
 - **Mimari:** Gönderilen imajlar `linux/amd64` ve `linux/arm64` içerir; GitHub makineleri amd64, geliştirici Mac'leri arm64'tür. Jar mimariden bağımsız olduğu için yalnızca son katman iki kez hazırlanır.
