@@ -53,6 +53,15 @@ management:
       export:
         # Ölçümleri Prometheus okur; açık kalsa servis onları localhost:4318'e göndermeyi denerdi.
         enabled: false
+    # Yüzdelik süreler bu sınırlardan hesaplanır; SQL ve öteki ölçümlerin yalnızca ortalaması vardır.
+    distribution:
+      slo:
+        "[http.server.requests]": 5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms,5s
+        "[grpc.server]": 5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms,5s
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
   endpoint:
     health:
       show-components: always

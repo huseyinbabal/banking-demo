@@ -1,9 +1,9 @@
 import unittest
 
-from kafka_metrics import CHECKS, missing
+from metrics import CHECKS, missing
 
 
-class KafkaMetricsTest(unittest.TestCase):
+class MetricsTest(unittest.TestCase):
     def test_nothing_is_missing(self):
         self.assertEqual(missing({name: expected for name, (_, expected) in CHECKS.items()}), [])
 

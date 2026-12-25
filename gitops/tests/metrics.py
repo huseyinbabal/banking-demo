@@ -1,6 +1,6 @@
-"""Kafka ölçümlerinin Prometheus'a geldiğini gösterir (SPEC 22.3.5).
+"""Kafka, PostgreSQL ve servis ölçümlerinin Prometheus'a geldiğini gösterir (SPEC 22.3.12).
 
-Kullanım: python3 gitops/tests/kafka_metrics.py
+Kullanım: python3 gitops/tests/metrics.py
 """
 
 import sys
@@ -18,6 +18,15 @@ CHECKS = {
     "gecikmesi görünen notification topic'i": (
         'count(count by (topic) (kafka_consumergroup_lag{consumergroup="notification"}))', 2,
     ),
+    "ölçümü toplanan PostgreSQL kopyası": ('sum(up{job="monitoring/postgres"})', 3),
+    "bir replikaya WAL gönderen PostgreSQL primary'si": (
+        "count(cnpg_pg_replication_streaming_replicas > 0)", 1,
+    ),
+    # transfer ve account üçer, diğerleri birer kopya.
+    "ölçümü toplanan servis pod'u": ('sum(up{job="monitoring/services"})', 10),
+    "JVM ölçümü gelen servis": ("count(count by (service) (jvm_threads_live_threads))", 6),
+    "bağlantı havuzu görünen servis": ("count(count by (service) (hikaricp_connections_max))", 6),
+    "sonuç sayacı veren transfer pod'u": ("count(count by (pod) (bank_results_total))", 3),
 }  # fmt: skip
 
 
@@ -45,7 +54,7 @@ def main():
         found = missing({name: prometheus(query) for name, (query, _) in CHECKS.items()})
     finally:
         forward.terminate()
-    print("\n".join(f"HATA: {problem}" for problem in found) or "TAMAM: Kafka ölçümleri geliyor")
+    print("\n".join(f"HATA: {problem}" for problem in found) or "TAMAM: ölçümler geliyor")
     sys.exit(1 if found else 0)
 
 

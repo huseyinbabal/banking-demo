@@ -146,3 +146,34 @@ spec:
                   regex: __meta_kubernetes_pod_label_(strimzi_io_.+)
                 - sourceLabels: [__meta_kubernetes_pod_name]
                   targetLabel: kubernetes_pod_name
+        postgres:
+          namespaceSelector:
+            matchNames:
+              - testing
+          selector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+              cnpg.io/podRole: instance
+          podMetricsEndpoints:
+            - port: metrics
+        services:
+          namespaceSelector:
+            matchNames:
+              - testing
+          selector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - account
+                  - fast-gateway
+                  - fraud
+                  - notification
+                  - stock
+                  - transfer
+          podMetricsEndpoints:
+            - port: http
+              path: /actuator/prometheus
+              relabelings:
+                - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+                  targetLabel: service
