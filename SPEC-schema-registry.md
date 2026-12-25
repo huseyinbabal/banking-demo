@@ -14,7 +14,7 @@ Kapsam yalnızca bu iki topic'tir. gRPC sözleşmeleri ve HTTP API'si değişmez
 
 | Konu | Karar | Neden |
 |---|---|---|
-| Registry | Apicurio Registry 3.4.1 | Apache 2.0, Kubernetes operatörü var, kütüphanesi Maven Central'da. Confluent'in sunucusu Community License'tadır, kütüphanesi ek bir Maven deposu ister. |
+| Registry | Apicurio Registry 3.4.0 | Apache 2.0, Kubernetes operatörü var, kütüphanesi Maven Central'da. Confluent'in sunucusu Community License'tadır, kütüphanesi ek bir Maven deposu ister. |
 | Şemaların saklandığı yer | PostgreSQL | Kafka'da saklansaydı, Kafka kapalıyken açılan `transfer` şemasını bulamazdı. `transfer` PostgreSQL'e zaten bağlıdır. |
 | Protobuf'a çeviren | `transfer`, `outbox`'a yazarken | Hazır kütüphane yeter; Debezium baytları olduğu gibi taşır. Seçeneği 3.2'dedir. |
 | Şemayı kaydeden | `transfer`, açılışta | Ayrı bir kurulum adımı gerekmez. |
@@ -93,10 +93,11 @@ Tek sürümde çıkarsa, `transfer` Protobuf yazmaya başladığında eski `noti
 
 ## 6. Riskler
 
-- **Birlikte denenmedi:** Apicurio'nun kütüphanesinin Spring Boot 4.1 / Java 25 ile, `BinaryDataConverter`'ın da `EventRouter` ve ek başlıklarla çalışması ilk görevde kanıtlanır.
+- **Birlikte çalışma kanıtlandı** (#183, `ProtobufEventChainIT`): Apicurio kütüphanesi Java 25'te çalışır; `BinaryDataConverter`, `EventRouter` ve ek başlıklarla baytları bozmaz. Connector çalışırken `payload` kolonunun `bytea`'ya dönmesi de sınanır.
+- **Bağımlılık ağırdır:** Apicurio'nun kütüphanesi Vert.x ve Kotlin'i de getirir.
 - **`transfer` Kafka'yı tanımaz** kuralı (`SPEC.md` 18.3.1) gevşer: Kafka'ya yine bağlanmaz, ama serileştirme kütüphanesi `kafka-clients`'ı bağımlılık olarak getirir.
 - **Bellek:** Kümeye iki registry pod'u ve bir operatör eklenir.
-- **Kafka UI** Protobuf mesajları okunur göstermeyebilir; denenmedi.
+- **Kafka UI** Protobuf mesajları okunur göstermeyebilir; denenmedi. Apicurio varsayılan olarak mesaja kendi tür bilgisini ekler; Confluent biçimini bekleyen araçlar için ayarla değiştirilebilir (`send-indexes`, `send-type-ref`). Biçim ilk mesajdan önce, #185'te seçilir.
 
 ## 7. Kapsam dışı
 
