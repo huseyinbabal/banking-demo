@@ -54,6 +54,11 @@
         <version>${apicurio-registry.version}</version>
       </dependency>
       <dependency>
+        <groupId>io.apicurio</groupId>
+        <artifactId>apicurio-registry-serde-common-protobuf</artifactId>
+        <version>${apicurio-registry.version}</version>
+      </dependency>
+      <dependency>
         <groupId>com.networknt</groupId>
         <artifactId>json-schema-validator</artifactId>
         <version>${json-schema-validator.version}</version>

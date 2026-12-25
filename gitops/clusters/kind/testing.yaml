@@ -136,6 +136,8 @@ spec:
   dependsOn:
     - name: testing-data
     - name: testing-temporal
+    # transfer şemalarını kaydedemezse açılmaz.
+    - name: testing-registry
   interval: 10m
   retryInterval: 1m
   timeout: 10m

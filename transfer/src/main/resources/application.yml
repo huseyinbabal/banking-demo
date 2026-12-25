@@ -57,6 +57,10 @@ participants:
   stock:
     response-timeout: 5s
 
+# Olayların Protobuf şemaları. Compose ve canlı ortam SCHEMA_REGISTRY_URL ile ezer.
+schema-registry:
+  url: http://localhost:18084/apis/registry/v3
+
 # İzde yalnızca sorgular görünür, bağlantı alıp bırakmalar değil.
 jdbc:
   includes: query

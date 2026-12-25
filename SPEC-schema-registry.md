@@ -47,6 +47,7 @@ message TransferFinished {
 - `outbox.payload` kolonu `jsonb`'den `bytea`'ya döner. İçinde Kafka'ya gidecek baytların aynısı durur: şema kimliği ve Protobuf mesajı.
 - **Bedeli:** `payload` artık `psql`'de okunamaz.
 - `transfer` şemasını açılışta kaydeder ve kimliğini bellekte tutar. Registry sonradan kapansa da havaleler sürer.
+- Kayıt, veritabanı migration'larından **önce** yapılır: açılamayan yeni sürüm tabloyu değiştirip çalışan eskisini bozmaz.
 - Registry kapalıyken ya da şema uyumsuzken **yeni açılan** `transfer` pod'u hazır olmaz. Eski pod'lar çalışmaya devam eder, sürüm yayılmaz.
 
 **Değerlendirilen seçenek:** Çeviriyi Debezium tarafında kendi yazacağımız bir eklenti yapabilirdi. `transfer` registry'yi hiç bilmezdi, ama bakımı bizde olan ek kod isterdi ve hatalı bir olay havale sırasında değil, sonradan connector'ı durdurarak anlaşılırdı.
@@ -95,7 +96,7 @@ Tek sürümde çıkarsa, `transfer` Protobuf yazmaya başladığında eski `noti
 
 - **Birlikte çalışma kanıtlandı** (#183, `ProtobufEventChainIT`): Apicurio kütüphanesi Java 25'te çalışır; `BinaryDataConverter`, `EventRouter` ve ek başlıklarla baytları bozmaz. Connector çalışırken `payload` kolonunun `bytea`'ya dönmesi de sınanır.
 - **Bağımlılık ağırdır:** Apicurio'nun kütüphanesi Vert.x ve Kotlin'i de getirir.
-- **`transfer` Kafka'yı tanımaz** kuralı (`SPEC.md` 18.3.1) gevşer: Kafka'ya yine bağlanmaz, ama serileştirme kütüphanesi `kafka-clients`'ı bağımlılık olarak getirir.
+- **`transfer` Kafka'yı tanımaz** kuralı (`SPEC.md` 18.3.1) korunur: Apicurio'nun Kafka'ya bağlı olmayan paketi kullanılır.
 - **Bellek:** Kümeye iki registry pod'u ve bir operatör eklenir.
 - **Kafka UI** Protobuf mesajları okunur göstermeyebilir; denenmedi. Apicurio varsayılan olarak mesaja kendi tür bilgisini ekler; Confluent biçimini bekleyen araçlar için ayarla değiştirilebilir (`send-indexes`, `send-type-ref`). Biçim ilk mesajdan önce, #185'te seçilir.
 

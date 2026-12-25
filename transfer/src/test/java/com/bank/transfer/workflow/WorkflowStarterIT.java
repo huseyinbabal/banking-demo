@@ -8,6 +8,7 @@ import static com.bank.transfer.workflow.FakeParticipants.PAYMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.bank.transfer.SchemaRegistryContainer;
 import com.bank.transfer.TransferApplication;
 import com.bank.transfer.TransferClient;
 import io.temporal.client.WorkflowClient;
@@ -40,6 +41,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class WorkflowStarterIT {
 
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+  private static final SchemaRegistryContainer REGISTRY = new SchemaRegistryContainer();
   private static final FakeParticipants PARTICIPANTS = new FakeParticipants();
 
   private static JdbcClient jdbc;
@@ -51,6 +53,7 @@ class WorkflowStarterIT {
   @BeforeAll
   static void startDatabase() {
     POSTGRES.start();
+    REGISTRY.start();
     jdbc =
         JdbcClient.create(
             new DriverManagerDataSource(
@@ -61,6 +64,7 @@ class WorkflowStarterIT {
   static void stopSharedServers() {
     PARTICIPANTS.shutdown();
     POSTGRES.stop();
+    REGISTRY.stop();
   }
 
   @BeforeEach
@@ -184,6 +188,7 @@ class WorkflowStarterIT {
     arguments.add("--spring.datasource.url=" + POSTGRES.getJdbcUrl());
     arguments.add("--spring.datasource.username=" + POSTGRES.getUsername());
     arguments.add("--spring.datasource.password=" + POSTGRES.getPassword());
+    arguments.add("--schema-registry.url=" + REGISTRY.url());
     arguments.add("--spring.temporal.connection.target=localhost:" + temporalPort);
     var application =
         SpringApplication.run(TransferApplication.class, arguments.toArray(String[]::new));

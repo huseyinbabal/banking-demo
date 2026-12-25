@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.bank.transfer.InfrastructureTestConfiguration;
+import com.bank.transfer.ProtobufPayload;
 import com.bank.transfer.TransferClient;
+import com.bank.transfer.events.v1.FailureCode;
 import io.temporal.api.enums.v1.WorkflowExecutionStatus;
 import io.temporal.client.WorkflowClient;
 import java.time.Duration;
@@ -79,14 +81,18 @@ abstract class WorkflowScenario {
 
   /** Müşteriye bildirilecek sonuçlar: {@code COMPLETED} ya da {@code REJECTED FAST_REJECTED}. */
   List<String> eventsOf(UUID transferId) {
-    return jdbc.sql(
-            """
-            SELECT concat_ws(' ', payload ->> 'outcome', payload ->> 'failureCode')
-            FROM outbox WHERE aggregateid = :id
-            """)
+    return jdbc
+        .sql("SELECT payload FROM outbox WHERE aggregateid = :id")
         .param("id", transferId.toString())
-        .query(String.class)
-        .list();
+        .query(byte[].class)
+        .list()
+        .stream()
+        .map(ProtobufPayload::transferIn)
+        .map(event ->
+            event.getFailureCode() == FailureCode.FAILURE_CODE_UNSPECIFIED
+                ? event.getOutcome().name()
+                : event.getOutcome() + " " + event.getFailureCode())
+        .toList();
   }
 
   /** Temporal arayüzünü açan herkes geçmişi görür (AC-41). */

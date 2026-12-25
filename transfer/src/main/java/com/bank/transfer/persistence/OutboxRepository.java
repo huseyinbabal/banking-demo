@@ -1,9 +1,13 @@
 package com.bank.transfer.persistence;
 
-import com.bank.transfer.domain.FailureCode;
+import com.bank.stockorder.events.v1.StockOrderFinished;
 import com.bank.transfer.domain.StockOrder;
 import com.bank.transfer.domain.Transfer;
-import com.bank.transfer.domain.TransferStatus;
+import com.bank.transfer.events.v1.FailureCode;
+import com.bank.transfer.events.v1.Outcome;
+import com.bank.transfer.events.v1.TransferFinished;
+import com.google.protobuf.Message;
+import com.google.protobuf.Timestamp;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.transport.Kind;
@@ -16,19 +20,19 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Kafka'ya gidecek olaylar. Kafka'ya buradan yazılmaz; satırları Debezium taşır. */
 @Repository
 class OutboxRepository {
 
   private final JdbcClient jdbc;
-  private final JsonMapper json;
+  private final OutboxEventSerializer serializer;
   private final ObservationRegistry observations;
 
-  OutboxRepository(JdbcClient jdbc, JsonMapper json, ObservationRegistry observations) {
+  OutboxRepository(
+      JdbcClient jdbc, OutboxEventSerializer serializer, ObservationRegistry observations) {
     this.jdbc = jdbc;
-    this.json = json;
+    this.serializer = serializer;
     this.observations = observations;
   }
 
@@ -39,38 +43,43 @@ class OutboxRepository {
   void addFinished(Transfer transfer) {
     var order = transfer.order();
     var event =
-        new TransferFinished(
-            transfer.id(),
-            order.senderIban().value(),
-            order.receiverIban().value(),
-            order.amount().toString(),
-            transfer.status(),
-            transfer.failureCode(),
-            Instant.now());
-    add("transfer", transfer.id(), "TransferFinished", event);
+        TransferFinished.newBuilder()
+            .setTransferId(transfer.id().toString())
+            .setSenderIban(order.senderIban().value())
+            .setReceiverIban(order.receiverIban().value())
+            .setAmount(order.amount().toString())
+            .setOutcome(Outcome.valueOf(transfer.status().name()))
+            .setOccurredAt(now());
+    if (transfer.failureCode() != null) {
+      event.setFailureCode(FailureCode.valueOf(transfer.failureCode().name()));
+    }
+    add("transfer", transfer.id(), "TransferFinished", event.build());
   }
 
   /** Havaleninki gibi, tekrarı etkisizdir. */
   void addFinished(StockOrder order) {
     var purchase = order.purchase();
     var event =
-        new StockOrderFinished(
-            order.id(),
-            purchase.senderIban().value(),
-            purchase.symbol().value(),
-            purchase.quantity(),
-            purchase.price().toString(),
-            purchase.amount().toString(),
-            order.status(),
-            order.failureCode(),
-            Instant.now());
-    add("stock-order", order.id(), "StockOrderFinished", event);
+        StockOrderFinished.newBuilder()
+            .setOrderId(order.id().toString())
+            .setSenderIban(purchase.senderIban().value())
+            .setSymbol(purchase.symbol().value())
+            .setQuantity(purchase.quantity())
+            .setPrice(purchase.price().toString())
+            .setAmount(purchase.amount().toString())
+            .setOutcome(com.bank.stockorder.events.v1.Outcome.valueOf(order.status().name()))
+            .setOccurredAt(now());
+    if (order.failureCode() != null) {
+      event.setFailureCode(
+          com.bank.stockorder.events.v1.FailureCode.valueOf(order.failureCode().name()));
+    }
+    add("stock-order", order.id(), "StockOrderFinished", event.build());
   }
 
   /**
    * @param aggregateType olayın topic'ini belirler: {@code <aggregateType>.events}
    */
-  private void add(String aggregateType, UUID aggregateId, String type, Object event) {
+  private void add(String aggregateType, UUID aggregateId, String type, Message event) {
     var traceparent = currentTraceparent();
     if (traceparent == null) {
       insert(aggregateType, aggregateId, type, event, null);
@@ -93,41 +102,24 @@ class OutboxRepository {
   }
 
   private void insert(
-      String aggregateType, UUID aggregateId, String type, Object event, String traceparent) {
+      String aggregateType, UUID aggregateId, String type, Message event, String traceparent) {
     jdbc.sql(
             """
             INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload, traceparent)
-            VALUES (:id, :aggregateType, :aggregateId, :type, :payload::jsonb, :traceparent)
+            VALUES (:id, :aggregateType, :aggregateId, :type, :payload, :traceparent)
             ON CONFLICT (aggregateid) DO NOTHING
             """)
         .param("id", UUID.randomUUID())
         .param("aggregateType", aggregateType)
         .param("aggregateId", aggregateId.toString())
         .param("type", type)
-        .param("payload", json.writeValueAsString(event))
+        .param("payload", serializer.serialize(aggregateType + ".events", event))
         .param("traceparent", traceparent)
         .update();
   }
 
-  /** {@code contracts/stock-order-events.schema.json} */
-  private record StockOrderFinished(
-      UUID orderId,
-      String senderIban,
-      String symbol,
-      long quantity,
-      String price,
-      String amount,
-      TransferStatus outcome,
-      FailureCode failureCode,
-      Instant occurredAt) {}
-
-  /** {@code contracts/transfer-events.schema.json} */
-  private record TransferFinished(
-      UUID transferId,
-      String senderIban,
-      String receiverIban,
-      String amount,
-      TransferStatus outcome,
-      FailureCode failureCode,
-      Instant occurredAt) {}
+  private static Timestamp now() {
+    var now = Instant.now();
+    return Timestamp.newBuilder().setSeconds(now.getEpochSecond()).setNanos(now.getNano()).build();
+  }
 }
