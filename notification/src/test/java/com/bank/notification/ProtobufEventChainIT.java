@@ -232,7 +232,7 @@ class ProtobufEventChainIT {
     }
   }
 
-  /** Depodaki ayar, Protobuf'un gerektirdiği çevirici ve Kubernetes'teki nabızla. */
+  /** Depodaki ayar, Kubernetes'teki nabızla. */
   @SuppressWarnings("unchecked")
   private static void installConnector() throws Exception {
     var json = JsonMapper.shared();
@@ -240,10 +240,6 @@ class ProtobufEventChainIT {
         json.readValue(
             Files.readString(Path.of("..", "debezium", "transfer-outbox.json")), Map.class);
     config.put("heartbeat.interval.ms", "1000");
-    config.put("value.converter", "io.debezium.converters.BinaryDataConverter");
-    config.put(
-        "value.converter.delegate.converter.type",
-        "org.apache.kafka.connect.storage.StringConverter");
     var request =
         HttpRequest.newBuilder(
                 URI.create(

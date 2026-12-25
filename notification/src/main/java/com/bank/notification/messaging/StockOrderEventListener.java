@@ -21,10 +21,14 @@ class StockOrderEventListener {
   }
 
   @KafkaListener(topics = "stock-order.events")
-  void on(ConsumerRecord<String, String> event) {
+  void on(ConsumerRecord<String, byte[]> event) {
     if (reader.isOfType("StockOrderFinished", event)) {
       service.send(
-          reader.read(event, StockOrderFinished.class, StockOrderFinished::toNotification));
+          reader.read(
+              event,
+              StockOrderFinished.class,
+              com.bank.stockorder.events.v1.StockOrderFinished.class,
+              StockOrderFinished::from));
     }
   }
 }
