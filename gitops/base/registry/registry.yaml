@@ -49,5 +49,21 @@ spec:
                 memory: 384Mi
               limits:
                 memory: 768Mi
+            # Operatörün verdiği /health/live veritabanı hatalarını da sayar; failover'da bütün
+            # pod'lar yeniden başlardı (SPEC 22.3.7).
+            startupProbe:
+              httpGet: &info
+                path: /apis/registry/v3/system/info
+                port: 8080
+              periodSeconds: 3
+              failureThreshold: 60
+            livenessProbe:
+              httpGet: *info
+              timeoutSeconds: 3
+            readinessProbe:
+              httpGet:
+                path: /health/ready
+                port: 9000
+              timeoutSeconds: 3
   ui:
     enabled: false

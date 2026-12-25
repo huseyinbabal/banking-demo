@@ -7,13 +7,12 @@ yeniden çalışınca aynısını kullanır.
 """
 
 import json
-import subprocess
 import sys
 
-from resilience import CONTEXT, NAMESPACE, delete_primary, get, kubectl, unready, wait
+from resilience import delete_primary, get, kubectl, unready, wait
 
 PODS = "app=registry,app.kubernetes.io/component=app"
-API = f"/api/v1/namespaces/{NAMESPACE}/services/registry-app-service:8080/proxy/apis/registry/v3"
+API = "http://registry-app-service:8080/apis/registry/v3"
 ARTIFACT = "deneme.events-value"
 
 FIRST = 'syntax = "proto3"; message Deneme { string id = 1; }'
@@ -39,19 +38,23 @@ def content_id(answer):
         return None
 
 
-def register(content):
-    path = f"{API}/groups/deneme/artifacts?ifExists=FIND_OR_CREATE_VERSION"
-    result = subprocess.run(
-        ["kubectl", "--context", CONTEXT, "create", "--raw", path, "-f", "-"],
-        input=json.dumps(request(content)),
-        capture_output=True,
-        text=True,
+def curl(path, body=None):
+    """Servisler gibi mesh'in içinden, bir Kafka düğümünden sorar."""
+    command = ["curl", "-s", "--max-time", "5", API + path]
+    if body:
+        command += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+    return kubectl(
+        "exec", "-i", "kafka-node-0", "-c", "kafka", "--", *command, stdin=body or "", check=False
     )
-    return result.stdout or result.stderr
+
+
+def register(content):
+    path = "/groups/deneme/artifacts?ifExists=FIND_OR_CREATE_VERSION"
+    return curl(path, json.dumps(request(content)))
 
 
 def read(id):
-    return kubectl("get", "--raw", f"{API}/ids/contentIds/{id}", check=False)
+    return curl(f"/ids/contentIds/{id}")
 
 
 def running():
@@ -63,6 +66,11 @@ def running():
         and any(c["ready"] for c in p["status"].get("containerStatuses", []))
     ]
     return {p["metadata"]["name"]: p["spec"]["nodeName"] for p in ready}
+
+
+def restarts():
+    pods = get("pods", "-l", PODS)["items"]
+    return sum(c["restartCount"] for p in pods for c in p["status"].get("containerStatuses", []))
 
 
 def main():
@@ -79,7 +87,8 @@ def main():
     expect("kopyalar ayrı düğümlerde", len(set(pods.values())) == 2)
 
     first, second = content_id(register(FIRST)), content_id(register(WITH_NEW_FIELD))
-    expect("alan eklenmiş şema kabul edildi", first and second and first != second)
+    if not first or not second or first == second:
+        sys.exit(f"alan eklenmiş şema kabul edilmedi: {first}, {second}")
     answer = register(WITH_CHANGED_TYPE)
     expect("uyumsuz şema reddedildi", content_id(answer) is None and "ncompatible" in answer)
 
@@ -89,10 +98,12 @@ def main():
     wait("öteki kopyanın cevabı", lambda: read(first) == FIRST, 30)
     wait("iki kopya", lambda: len(running()) == 2 and victim not in running(), 180)
 
+    before = restarts()
     delete_primary()
     wait("failover'dan sonra şema", lambda: read(second) == WITH_NEW_FIELD, 120)
     expect("kimlikler değişmedi", content_id(register(FIRST)) == first)
     wait("bütün parçaların hazır olması", lambda: not unready(), 300)
+    expect("failover registry'yi yeniden başlatmadı", restarts() == before)
 
     print("KIRMIZI" if problems else "YEŞİL")
     sys.exit(bool(problems))
