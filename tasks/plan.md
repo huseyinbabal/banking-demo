@@ -68,11 +68,14 @@ flowchart LR
     136 --> 137
     137 --> 138
     138 --> 141
+    183 --> 185
+    184 --> 185
+    185 --> 186 --> 187
 ```
 
 #1-#20, #32, #33, #43-#53, #58-#64, #69-#77, #131-#134, #136-#138, #155-#162 ve #164 tamamlandı.
 
-**Sıradaki görev: #163.** Aşama 12 öne alındı (2026-12-25); #141 ondan sonradır. `v1.0.0-rc.2` `testing`'dedir; Flux sürümü kendisi seçip `main`'e yazdı. #135 servisler kümeye önce çıksın diye sonraya bırakıldı ve #140'ın `testing` kısmı öne alındı (2026-12-24). Vault `testing`'de kuruludur, servisler henüz kullanmaz. Aşama 11 (Kubernetes) öne alındı (2026-12-24); #126 ve #127 bekletiliyor, #125'in PR'ı açık. Aşama 1-8 bitti; #91 depo ayarıdır, onay ister ve bu sırayı bekletmez.
+**Sıradaki görev: #183.** Aşama 13 (Schema Registry) #163'ün önüne alındı. Aşama 12 öne alındı (2026-12-25); #141 ondan sonradır. `v1.0.0-rc.2` `testing`'dedir; Flux sürümü kendisi seçip `main`'e yazdı. #135 servisler kümeye önce çıksın diye sonraya bırakıldı ve #140'ın `testing` kısmı öne alındı (2026-12-24). Vault `testing`'de kuruludur, servisler henüz kullanmaz. Aşama 11 (Kubernetes) öne alındı (2026-12-24); #126 ve #127 bekletiliyor, #125'in PR'ı açık. Aşama 1-8 bitti; #91 depo ayarıdır, onay ister ve bu sırayı bekletmez.
 
 **Paralel yapılabilir:** #11 bitince #12 ile #32; #16 bitince #17, #18 ve #33. #13-#16 aynı workflow kodunu değiştirdiği için sıralıdır. Aşama 8'de #69 bitince #70 ile #71, #71 bitince #73 ile #75 paraleldir; `transfer` geçişleri (#72, #74, #76) sıralıdır. Aşama 7 sıralıdır; her görev bir öncekinin kanıtına dayanır. #44 bitince #45 ve #48, #61 de bitince #47 paraleldir.
 
@@ -83,6 +86,18 @@ flowchart LR
 ## Görevler
 
 Liste yapılış sırasındadır: önce Aşama 12, sonra Aşama 11, sonra Aşama 10, sonra Aşama 9, sonra Aşama 8, sonra Aşama 7'nin kalanı, sonra diğer açık görevler.
+
+### [Aşama 13: Schema Registry ve Protobuf olaylar](https://github.com/huseyinbabal/banking-demo/milestone/13) — öncelikli
+
+Kaynak: `SPEC-schema-registry.md`. #163'ten öncedir (2026-12-25). Mesaj kaybolmasın diye iki sürüm etiketi gerekir.
+
+1. [#183](https://github.com/huseyinbabal/banking-demo/issues/183) `.proto` sözleşmeleri ve Apicurio + Debezium kanıtı; başarısızsa spec yeniden konuşulur
+2. [#184](https://github.com/huseyinbabal/banking-demo/issues/184) registry `testing`'de (1 ile paralel yapılabilir)
+3. [#185](https://github.com/huseyinbabal/banking-demo/issues/185) `notification` iki biçimi de okur, Debezium baytları taşır (önce: #183, #184)
+4. **Kontrol noktası:** birinci etiket kümede, bildirimler oluşuyor
+5. [#186](https://github.com/huseyinbabal/banking-demo/issues/186) `transfer` Protobuf yazar (önce: #185 kümede)
+6. **Kontrol noktası:** ikinci etiket kümede
+7. [#187](https://github.com/huseyinbabal/banking-demo/issues/187) kümede sınama ve belgeler (önce: #186)
 
 ### [Aşama 12: Gözlem, sırlar ve ağ dayanıklılığı](https://github.com/huseyinbabal/banking-demo/milestone/12)
 

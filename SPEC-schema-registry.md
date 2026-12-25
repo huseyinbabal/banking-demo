@@ -1,6 +1,6 @@
 # Değişiklik: Schema Registry ve Protobuf olaylar
 
-Durum: öneri
+Durum: **onaylandı** (2026-12-25)
 
 ## 1. Amaç
 
