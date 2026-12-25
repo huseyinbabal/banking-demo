@@ -55,6 +55,10 @@ spec:
       kind: KafkaTopic
       inProgress: "!has(status.observedGeneration) || status.observedGeneration != metadata.generation"
       current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaUser
+      inProgress: "!has(status.observedGeneration) || status.observedGeneration != metadata.generation"
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
   sourceRef:
     kind: GitRepository
     name: flux-system

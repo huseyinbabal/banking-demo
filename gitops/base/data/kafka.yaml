@@ -45,10 +45,16 @@ spec:
     version: 4.4.0
     metadataVersion: 4.4-IV2
     listeners:
-      - name: plain
-        port: 9092
+      # Trafiği mesh şifreler; parola ağda açık gitmez.
+      - name: scram
+        port: 9094
         type: internal
         tls: false
+        authentication:
+          type: scram-sha-512
+    # İzni yazılmamış her şey reddedilir (kafka-users.yaml).
+    authorization:
+      type: simple
     config:
       auto.create.topics.enable: false
       default.replication.factor: 3
@@ -60,6 +66,9 @@ spec:
       type: strimziMetricsReporter
   entityOperator:
     topicOperator: {}
+    userOperator:
+      # Parolalar kafka-user-<kullanıcı> Secret'larındadır.
+      secretPrefix: kafka-user-
   # Tüketici gruplarının gecikmesi (lag); düğümlerin kendi ölçümlerinde yoktur.
   extraMetrics:
     topicRegex: ".*"
