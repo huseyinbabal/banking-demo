@@ -685,7 +685,7 @@ Yeniler:
 ### 18.6 Riskler
 
 - **Belgede yazmayan iki davranış:** Debezium'un PostgreSQL 18 ile çalıştığı ve connector'dan önce yazılmış satırları gönderdiği (AC-59) belgede açıkça geçmiyor. İkisi de #59'daki uçtan uca testle kanıtlandı; Debezium sürümü değişirse bu test belirleyicidir.
-- **Bekleyen bildirim görünmez:** `notificationStatus` kalkınca biriken mesajlar yalnızca consumer lag'den ve DLT'den anlaşılır. Alarm kurulması kapsam dışıdır.
+- **Bekleyen bildirim görünmez:** `notificationStatus` kalkınca biriken mesajlar yalnızca consumer lag'den ve DLT'den anlaşılır. Kubernetes'te lag alarmı vardır (22.3.13), Compose'da yoktur.
 - **Kaynak:** Kafka ve Connect iki JVM daha demektir; yerel ortam ve uçtan uca testler ağırlaşır.
 - **#19 ile çakışma:** Bekletilen dal aynı e2e dosyalarını değiştiriyor. Hangisi sonra birleşirse uyarlanır.
 
@@ -986,7 +986,7 @@ Son satır bilinçlidir: yeni bir klasör unutulursa fazla test çalışır, eks
 
 ### 20.3 İşler
 
-- **Lint:** `./mvnw spotless:check`, artı `e2e-tests`'in derlenmesi. Uçtan uca testler PR'da çalışmadığı için en azından derlendikleri burada görülür. `gitops/` manifestleri de burada denetlenir (22.4).
+- **Lint:** `./mvnw spotless:check`, artı `e2e-tests`'in derlenmesi. Uçtan uca testler PR'da çalışmadığı için en azından derlendikleri burada görülür. `gitops/` manifestleri de burada denetlenir (22.4), alarm kuralları da burada sınanır (22.3.13).
 - **Test:** servis başına `./mvnw -pl <servis> verify`; birim ve entegrasyon testleri birlikte. Testler Docker'ı runner'ın kendisinden kullanır.
 - **Docker imajı:** `docker buildx bake`, servis tanımlarını `compose.yaml`'dan okur; Maven derlemesi bütün servisler için bir kez çalışır. PR'da imaj yalnızca derlenir. Sürüm etiketinde `ghcr.io/huseyinbabal/banking-demo/<servis>` adıyla; commit SHA'sı, sürüm (`v1.0.0`) ve `latest` etiketiyle gönderilir. Bir test düşerse hiçbir imaj gönderilmez. `latest` yalnızca en büyük sürümün çalışmasında taşınır.
 - **Mimari:** Gönderilen imajlar `linux/amd64` ve `linux/arm64` içerir; GitHub makineleri amd64, geliştirici Mac'leri arm64'tür. Jar mimariden bağımsız olduğu için yalnızca son katman iki kez hazırlanır.
@@ -1381,6 +1381,38 @@ Servislerin, PostgreSQL'in ve Kafka'nın ölçümleri Prometheus'ta toplanır. P
 - **IBAN ve kimlik etiket olmaz:** Adresler kalıbıyla görünür (`/accounts/{iban}`).
 - **Panolar depodadır**, Grafana'da değiştirilemez. Ölçümler bir gün tutulur (22.3.8).
 
+#### 22.3.13 Alarmlar
+
+Prometheus kuralları değerlendirir, Alertmanager yanan alarmı Slack'e gönderir. Her mesaj neyin bozulduğunu ve nereye bakılacağını söyler.
+
+| Alarm | Ne zaman |
+|---|---|
+| `ServiceDown` | Servisin çalışan pod'u 1 dakikadır yok |
+| `ServiceDegraded` | 5 dakikadır eksik pod var |
+| `ServiceErrorRate` | HTTP ve gRPC çağrılarının %5'inden fazlası ve 5 dakikada en az 5'i sistem hatası; iş gereği ret sayılmaz |
+| `PodRestarting` | Pod 15 dakikada 3 kez yeniden başladı |
+| `PostgresReplicaMissing` | Primary'ye bağlı replika 5 dakikadır 2'den az |
+| `PostgresReplicaLagging` | Replika 5 dakikadır 30 saniyeden fazla geride |
+| `DebeziumStopped` | Debezium slot'u 5 dakikadır okunmuyor |
+| `DebeziumSlotGrowing` | Slot 5 dakikadır 128 MiB'tan fazla WAL bekletiyor (sınır 1 GiB) |
+| `KafkaUnderReplicated` | 5 dakikadır eksik kopyalı partition var |
+| `NotificationLagHigh` | 5 dakikadır 50'den fazla bildirim bekliyor |
+
+- **Slack'e yalnızca bunlar gider** (`channel=slack` etiketi). Chart'ın hazır alarmları Prometheus'ta görünür ama gönderilmez; saat eşitleme ve disk alarmları kind'da hep yanar.
+- **Gruplama:** Aynı alarmın aynı andaki örnekleri tek mesajdır. Alarm sürerse 4 saatte bir hatırlatılır, bitince "Düzeldi" mesajı gelir. `ServiceDown` yanarken aynı servisin `ServiceDegraded`'ı gönderilmez.
+- **Slack adresi Vault'tadır** (`secret/monitoring/slack`, alan `webhook-url`) ve Alertmanager'a dosya olarak gelir (22.3.11). Vault'ta yoksa Alertmanager yine açılır ama gönderemez; Flux'ta `monitoring-secrets` hazır olmaz.
+- **Ölçüm gelmezse alarm da yanmaz.** Prometheus'un kendisini izleyen bir şey yoktur.
+- **Kurallar birim testlidir** (`.github/scripts/alert_rules.yaml`), CI'da `promtool` ile koşar.
+
+Adresi repo sahibi yazar. Komut adresi gizli sorar; ekrana, komut geçmişine ve süreç listesine düşmez:
+
+```bash
+read -rs "URL?Slack webhook: " && { kubectl --context kind-banking-gitops -n testing get secret vault-unseal-keys \
+    -o jsonpath='{.data.vault-root}' | base64 -d; echo; printf %s "$URL"; } |
+  kubectl --context kind-banking-gitops -n testing exec -i vault-0 -c vault -- sh -c \
+    'read -r VAULT_TOKEN; export VAULT_TOKEN VAULT_CACERT=/vault/tls/ca.crt; vault kv put secret/monitoring/slack webhook-url=-'; unset URL
+```
+
 ### 22.4 Teknoloji ve yapı
 
 Sürümler 2026-12-24'te kontrol edildi. CloudNativePG 1.31 ve Flux 2.10, Kubernetes 1.37'yi desteklediğini yazıyor; Strimzi 1.4 "1.32 ve üstü" diyor.
@@ -1479,7 +1511,7 @@ Bütün komutlar kümeyi açıkça yazar; geçerli context başka bir küme olab
 - **Önce sor:** PostgreSQL ya da Kafka kaynağını silmek veya yeniden oluşturmak, senkron kopyalamayı gevşetmek, kararlı etiket göndermek, `prod`'da pod silmek, kind dışında bir kümeye kurmak.
 - **Asla:** Depoya parola koyma. GitHub token'ını yazdırma ya da kind dışında bir kümeye koyma. `prod`'un kuralını `rc` alacak biçimde genişletme. Replikadan bakiye okuma. Bu kimlik doğrulamasız sistemi dışarıya açma.
 
-Kapsam dışı: bulut kümesi, Ingress ve TLS, yedekleme ve geri yükleme, alarm, otomatik ölçekleme, Debezium ve operatör sürümlerinin otomatik güncellenmesi, Kafka UI, Kafka kimlik doğrulaması, Compose'daki verinin taşınması.
+Kapsam dışı: bulut kümesi, Ingress ve TLS, yedekleme ve geri yükleme, otomatik ölçekleme, Debezium ve operatör sürümlerinin otomatik güncellenmesi, Kafka UI, Kafka kimlik doğrulaması, Compose'daki verinin taşınması.
 
 Uygulanınca 16. bölümdeki "Kubernetes" kapsam dışı satırı, 9-11 ve 20.2-20.3 güncellenir.
 
