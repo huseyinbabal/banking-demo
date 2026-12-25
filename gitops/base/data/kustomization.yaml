@@ -10,3 +10,4 @@ resources:
   - kafka.yaml
   - mesh-access.yaml
   - topics.yaml
+  - kafka-users.yaml

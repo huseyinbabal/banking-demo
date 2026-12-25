@@ -49,6 +49,13 @@ spec:
         port: 9092
         type: internal
         tls: false
+      # Trafiği mesh şifreler; parola ağda açık gitmez.
+      - name: scram
+        port: 9094
+        type: internal
+        tls: false
+        authentication:
+          type: scram-sha-512
     config:
       auto.create.topics.enable: false
       default.replication.factor: 3
@@ -60,6 +67,9 @@ spec:
       type: strimziMetricsReporter
   entityOperator:
     topicOperator: {}
+    userOperator:
+      # Parolalar kafka-user-<kullanıcı> Secret'larındadır.
+      secretPrefix: kafka-user-
   # Tüketici gruplarının gecikmesi (lag); düğümlerin kendi ölçümlerinde yoktur.
   extraMetrics:
     topicRegex: ".*"
