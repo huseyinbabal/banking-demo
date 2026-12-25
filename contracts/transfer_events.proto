@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+// Havale sonuçlanınca `transfer.events` topic'ine giden olay (SPEC-schema-registry 3.1).
+//
+// Mesajın anahtarı `transfer_id`'dir. `id` header'ı olayın kimliğini, `eventType` header'ı
+// `TransferFinished` değerini taşır. Protobuf zorunlu alanı bilmez: eksik alan boş gelir, kuralları
+// tüketici denetler.
+//
+// Yeni alan eklenebilir. Alan numarası değiştirilmez; silinen numara reserved yapılır.
+package bank.transfer.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bank.transfer.events.v1";
+
+message TransferFinished {
+  // UUID.
+  string transfer_id = 1;
+  // Türkiye IBAN'ı, 26 karakter.
+  string sender_iban = 2;
+  string receiver_iban = 3;
+  // Sıfırdan büyük TRY tutarı, tam iki ondalıkla: "1250.00".
+  string amount = 4;
+  Outcome outcome = 5;
+  // REJECTED ve FAILED için zorunlu, COMPLETED için FAILURE_CODE_UNSPECIFIED.
+  FailureCode failure_code = 6;
+  // Sonucun yazıldığı an, UTC.
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  COMPLETED = 1;
+  REJECTED = 2;
+  FAILED = 3;
+}
+
+enum FailureCode {
+  FAILURE_CODE_UNSPECIFIED = 0;
+  FRAUD_LIMIT_EXCEEDED = 1;
+  FRAUD_BLACKLISTED = 2;
+  FRAUD_UNAVAILABLE = 3;
+  INSUFFICIENT_FUNDS = 4;
+  ACCOUNT_NOT_FOUND = 5;
+  ACCOUNT_UNAVAILABLE = 6;
+  RECEIVER_ACCOUNT_CLOSED = 7;
+  FAST_REJECTED = 8;
+  FAST_UNAVAILABLE = 9;
+  INTERNAL_ERROR = 10;
+}

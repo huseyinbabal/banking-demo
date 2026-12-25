@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+// Hisse emri sonuçlanınca `stock-order.events` topic'ine giden olay (SPEC-schema-registry 3.1).
+//
+// Mesajın anahtarı `order_id`'dir. `id` header'ı olayın kimliğini, `eventType` header'ı
+// `StockOrderFinished` değerini taşır. Protobuf zorunlu alanı bilmez: eksik alan boş gelir, kuralları
+// tüketici denetler.
+//
+// Yeni alan eklenebilir. Alan numarası değiştirilmez; silinen numara reserved yapılır.
+package bank.stockorder.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bank.stockorder.events.v1";
+
+message StockOrderFinished {
+  // UUID.
+  string order_id = 1;
+  // Türkiye IBAN'ı, 26 karakter.
+  string sender_iban = 2;
+  // Hisse kodu, 3-6 büyük harf ya da rakam: "THYAO".
+  string symbol = 3;
+  // Alınan adet, en az 1.
+  int64 quantity = 4;
+  // Bir adedin sıfırdan büyük TRY fiyatı, tam iki ondalıkla: "100.00".
+  string price = 5;
+  // quantity × price, tam iki ondalıkla: "200.00".
+  string amount = 6;
+  Outcome outcome = 7;
+  // REJECTED ve FAILED için zorunlu, COMPLETED için FAILURE_CODE_UNSPECIFIED.
+  FailureCode failure_code = 8;
+  // Sonucun yazıldığı an, UTC.
+  google.protobuf.Timestamp occurred_at = 9;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  COMPLETED = 1;
+  REJECTED = 2;
+  FAILED = 3;
+}
+
+enum FailureCode {
+  FAILURE_CODE_UNSPECIFIED = 0;
+  INSUFFICIENT_FUNDS = 1;
+  ACCOUNT_NOT_FOUND = 2;
+  ACCOUNT_UNAVAILABLE = 3;
+  STOCK_REJECTED = 4;
+  STOCK_UNAVAILABLE = 5;
+  INTERNAL_ERROR = 6;
+}
