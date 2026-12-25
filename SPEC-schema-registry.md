@@ -64,7 +64,7 @@ message TransferFinished {
 
 ### 3.5 Kurulum
 
-- **Kubernetes:** Apicurio operatörü `gitops/operators/`'a eklenir. `testing`'de iki kopya çalışır; ortak PostgreSQL kümesinde kendi veritabanı ve rolü olur.
+- **Kubernetes:** Apicurio operatörü `gitops/operators/`'a eklenir; chart'ı olmadığı için yayınlanan manifesti sürümüyle alınır. `testing`'de iki kopya ayrı düğümlerde çalışır; ortak PostgreSQL kümesinde kendi veritabanı ve rolü olur. Bağlantı havuzu pod başına 10'la sınırlanır. Web arayüzü kurulmaz.
 - **Compose:** `registry` ve `registry-db` eklenir. Portlar yalnızca 127.0.0.1'e açılır.
 - **Kimlik doğrulama yoktur.** `testing`'deki her pod şema yazabilir. Diğer HTTP uçları da böyledir.
 

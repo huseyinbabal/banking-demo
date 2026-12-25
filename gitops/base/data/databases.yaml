@@ -42,6 +42,16 @@ spec:
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
+  name: registry
+spec:
+  cluster:
+    name: postgres
+  name: registry
+  owner: registry
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
   name: stock
 spec:
   cluster:

@@ -82,6 +82,32 @@ spec:
     kind: GitRepository
     name: flux-system
 ---
+# Servisler henüz kullanmadığı için hiçbir adım bunu beklemez.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: testing-registry
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: testing-data
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./gitops/base/registry
+  targetNamespace: testing
+  prune: true
+  # Operatör 3.4.0, kapalı arayüzü de beklediği için kaynağı hiç Ready yapmaz; registry'nin kendisine
+  # bakılır.
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: registry-app-deployment
+      namespace: testing
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 # İlk sürüm yayınlanana kadar hazır olmaz; bu yüzden başka hiçbir adım bunu beklemez.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

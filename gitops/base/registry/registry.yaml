@@ -1,0 +1,69 @@
+# Kafka olaylarının şemaları (SPEC-schema-registry 3.5).
+apiVersion: registry.apicur.io/v1
+kind: ApicurioRegistry3
+metadata:
+  name: registry
+spec:
+  app:
+    replicas: 2
+    storage:
+      type: postgresql
+      sql:
+        dataSource:
+          url: jdbc:postgresql://postgres-rw:5432/registry
+          username: registry
+          password:
+            name: registry-password
+            key: password
+    env:
+      # Yeni şemayı bilen tüketici, eskisiyle yazılmış mesajları da okuyabilmelidir.
+      - name: APICURIO_RULES_GLOBAL_COMPATIBILITY
+        value: BACKWARD
+      # Varsayılanı pod başına 20-100 bağlantıdır; PostgreSQL kümesi ortaktır.
+      - name: APICURIO_DATASOURCE_JDBC_INITIAL_SIZE
+        value: "2"
+      - name: APICURIO_DATASOURCE_JDBC_MIN_SIZE
+        value: "2"
+      - name: APICURIO_DATASOURCE_JDBC_MAX_SIZE
+        value: "10"
+    ingress:
+      enabled: false
+    # Operatörün kuralı yalnızca 8080'i açar; mesh trafiği 15008'den gelir (SPEC 22.3.8).
+    networkPolicy:
+      enabled: false
+    podTemplateSpec:
+      spec:
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: registry
+                    app.kubernetes.io/component: app
+        containers:
+          - name: apicurio-registry-app
+            resources:
+              requests:
+                cpu: 100m
+                memory: 384Mi
+              limits:
+                memory: 768Mi
+            # Operatörün verdiği /health/live veritabanı hatalarını da sayar; failover'da bütün
+            # pod'lar yeniden başlardı (SPEC 22.3.7).
+            startupProbe:
+              httpGet: &info
+                path: /apis/registry/v3/system/info
+                port: 8080
+              periodSeconds: 3
+              failureThreshold: 60
+            livenessProbe:
+              httpGet: *info
+              timeoutSeconds: 3
+            readinessProbe:
+              httpGet:
+                path: /health/ready
+                port: 9000
+              timeoutSeconds: 3
+  ui:
+    enabled: false
