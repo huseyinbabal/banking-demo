@@ -4,7 +4,15 @@ import com.bank.transfer.domain.FailureCode;
 import com.bank.transfer.domain.StockOrder;
 import com.bank.transfer.domain.Transfer;
 import com.bank.transfer.domain.TransferStatus;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.Kind;
+import io.micrometer.observation.transport.SenderContext;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.Context;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -16,10 +24,12 @@ class OutboxRepository {
 
   private final JdbcClient jdbc;
   private final JsonMapper json;
+  private final ObservationRegistry observations;
 
-  OutboxRepository(JdbcClient jdbc, JsonMapper json) {
+  OutboxRepository(JdbcClient jdbc, JsonMapper json, ObservationRegistry observations) {
     this.jdbc = jdbc;
     this.json = json;
+    this.observations = observations;
   }
 
   /**
@@ -61,10 +71,33 @@ class OutboxRepository {
    * @param aggregateType olayın topic'ini belirler: {@code <aggregateType>.events}
    */
   private void add(String aggregateType, UUID aggregateId, String type, Object event) {
+    var traceparent = currentTraceparent();
+    if (traceparent == null) {
+      insert(aggregateType, aggregateId, type, event, null);
+      return;
+    }
+    // Satıra bu span'in değil, çağıranın bağlamı yazılır: notification'ınkiyle eşleşseydi Tempo
+    // service graph'ta Kafka'yı atlayıp transfer'i doğrudan ona bağlardı.
+    var kafka = new SenderContext<Object>((carrier, key, value) -> {}, Kind.PRODUCER);
+    Observation.createNotStarted("outbox.publish", () -> kafka, observations)
+        .contextualName(aggregateType + ".events publish")
+        .highCardinalityKeyValue("peer.service", "kafka")
+        .observe(() -> insert(aggregateType, aggregateId, type, event, traceparent));
+  }
+
+  /** W3C biçiminde; izlenen bir işin içinde değilse {@code null}. */
+  private static String currentTraceparent() {
+    var headers = new HashMap<String, String>();
+    W3CTraceContextPropagator.getInstance().inject(Context.current(), headers, Map::put);
+    return headers.get("traceparent");
+  }
+
+  private void insert(
+      String aggregateType, UUID aggregateId, String type, Object event, String traceparent) {
     jdbc.sql(
             """
-            INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload)
-            VALUES (:id, :aggregateType, :aggregateId, :type, :payload::jsonb)
+            INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload, traceparent)
+            VALUES (:id, :aggregateType, :aggregateId, :type, :payload::jsonb, :traceparent)
             ON CONFLICT (aggregateid) DO NOTHING
             """)
         .param("id", UUID.randomUUID())
@@ -72,6 +105,7 @@ class OutboxRepository {
         .param("aggregateId", aggregateId.toString())
         .param("type", type)
         .param("payload", json.writeValueAsString(event))
+        .param("traceparent", traceparent)
         .update();
   }
 

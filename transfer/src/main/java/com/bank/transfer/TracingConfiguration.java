@@ -1,6 +1,8 @@
 package com.bank.transfer;
 
 import com.bank.transfer.workflow.ReplayAwareTracing;
+import io.micrometer.common.KeyValue;
+import io.micrometer.core.instrument.binder.grpc.GrpcClientObservationContext;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.opentelemetry.api.OpenTelemetry;
@@ -21,7 +23,8 @@ class TracingConfiguration {
     return registry ->
         registry
             .observationConfig()
-            .observationPredicate((name, context) -> isTraced(context, registry));
+            .observationPredicate((name, context) -> isTraced(context, registry))
+            .observationFilter(TracingConfiguration::nameTemporal);
   }
 
   /** Temporal starter'ının izleyicisi bu varken kurulmaz. */
@@ -42,6 +45,14 @@ class TracingConfiguration {
       case DataSourceBaseContext sql -> isTracing(registry.getCurrentObservation());
       default -> true;
     };
+  }
+
+  /** Service graph'ta sunucunun adı. Sunucunun span'i Tempo'ya ulaşmazsa ad buradan gelir. */
+  private static Observation.Context nameTemporal(Observation.Context context) {
+    return context instanceof GrpcClientObservationContext call
+            && call.getFullMethodName().startsWith("temporal.api.")
+        ? context.addHighCardinalityKeyValue(KeyValue.of("peer.service", "temporal"))
+        : context;
   }
 
   /**

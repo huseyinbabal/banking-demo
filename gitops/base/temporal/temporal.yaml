@@ -36,8 +36,7 @@ spec:
       # Süresi dolup silinen Job'ı Flux eksik sanıp yeniden kurardı.
       ttlSecondsAfterFinished: null
     server:
-      # Sunucunun kendi span'leri Tempo'ya gider (SPEC 22.3.9). Havalenin izine bağlanmazlar:
-      # SDK bağlamı Temporal başlığında taşır, sunucuya giden gRPC isteğinde taşımaz.
+      # Sunucunun kendi span'leri Tempo'ya gider (SPEC 22.3.9).
       additionalEnv:
         - name: OTEL_TRACES_EXPORTER
           value: otlp

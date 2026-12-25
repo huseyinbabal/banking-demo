@@ -81,6 +81,8 @@ spec:
     transforms: outbox
     transforms.outbox.type: io.debezium.transforms.outbox.EventRouter
     transforms.outbox.route.topic.replacement: ${routedByValue}.events
-    transforms.outbox.table.fields.additional.placement: type:header:eventType
+    transforms.outbox.table.fields.additional.placement: type:header:eventType,traceparent:header:traceparent
+    # Kolon eklenmeden önce yazılmış WAL kayıtlarında traceparent yoktur; connector onlarda durmasın.
+    transforms.outbox.table.fields.additional.error.on.missing: false
     key.converter: org.apache.kafka.connect.storage.StringConverter
     value.converter: org.apache.kafka.connect.storage.StringConverter
