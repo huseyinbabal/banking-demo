@@ -97,12 +97,13 @@ spec:
   path: ./gitops/base/registry
   targetNamespace: testing
   prune: true
-  wait: true
-  healthCheckExprs:
-    - apiVersion: registry.apicur.io/v1
-      kind: ApicurioRegistry3
-      inProgress: "!has(status.observedGeneration) || status.observedGeneration != metadata.generation"
-      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  # Operatör 3.4.0, kapalı arayüzü de beklediği için kaynağı hiç Ready yapmaz; registry'nin kendisine
+  # bakılır.
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: registry-app-deployment
+      namespace: testing
   sourceRef:
     kind: GitRepository
     name: flux-system
