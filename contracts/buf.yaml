@@ -1,0 +1,10 @@
+# Lint işi, PR'daki .proto dosyalarını hedef daldakilerle karşılaştırır (SPEC 20.2).
+version: v2
+breaking:
+  use:
+    # Alanın numarası, tipi ve adı değişemez; silinen alanın numarası ve adı reserved yapılır.
+    - WIRE_JSON
+    # Kullanılan çağrı ve mesaj silinemez; WIRE_JSON bunlara bakmaz.
+    - RPC_NO_DELETE
+    - PACKAGE_SERVICE_NO_DELETE
+    - PACKAGE_MESSAGE_NO_DELETE

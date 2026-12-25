@@ -50,6 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -69,6 +70,20 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/kubeconform.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
           PATH="$RUNNER_TEMP:$PATH" python3 .github/scripts/validate_manifests.py
+      # HEAD^1 hedef daldır (changes işine bakın). Sürüm etiketi birleşmiş kodu taşır, orada bakılmaz.
+      - name: Protobuf sözleşmeleri geriye uyumlu mu
+        if: github.event_name == 'pull_request'
+        env:
+          BUF: https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-Linux-x86_64
+          SHA256: a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/buf" "$BUF"
+          echo "$SHA256  $RUNNER_TEMP/buf" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/buf"
+          mkdir "$RUNNER_TEMP/hedef"
+          git archive HEAD^1 contracts | tar -x -C "$RUNNER_TEMP/hedef"
+          "$RUNNER_TEMP/buf" breaking contracts --against "$RUNNER_TEMP/hedef/contracts" \
+            --error-format github-actions
       - name: Alarm kuralları
         run: python3 .github/scripts/alert_rules.py
       # Uçtan uca testler PR'da çalışmaz; en azından derlendikleri burada görülür.
