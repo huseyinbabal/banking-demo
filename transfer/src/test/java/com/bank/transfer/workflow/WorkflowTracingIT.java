@@ -103,7 +103,7 @@ class WorkflowTracingIT extends WorkflowScenario {
             assertThat(spans.getFinishedSpanItems())
                 .filteredOn(s -> s.getParentSpanId().equals(complete.getSpanId()))
                 .extracting(SpanData::getName)
-                .anyMatch(name -> name.contains("outbox")));
+                .contains("UPDATE transfer", "transfer.events publish"));
   }
 
   @Test
