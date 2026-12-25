@@ -12,8 +12,8 @@ images:
   - name: ghcr.io/huseyinbabal/banking-demo/fraud
     newTag: v1.0.0-rc.7 # {"$imagepolicy": "testing:fraud:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/notification
-    newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:notification:tag"}
+    newTag: v1.0.0-rc.7 # {"$imagepolicy": "testing:notification:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/stock
     newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:stock:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/transfer
-    newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:transfer:tag"}
+    newTag: v1.0.0-rc.7 # {"$imagepolicy": "testing:transfer:tag"}
