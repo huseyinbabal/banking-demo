@@ -10,7 +10,7 @@ images:
   - name: ghcr.io/huseyinbabal/banking-demo/fast-gateway
     newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:fast-gateway:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/fraud
-    newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:fraud:tag"}
+    newTag: v1.0.0-rc.7 # {"$imagepolicy": "testing:fraud:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/notification
     newTag: v1.0.0-rc.6 # {"$imagepolicy": "testing:notification:tag"}
   - name: ghcr.io/huseyinbabal/banking-demo/stock
