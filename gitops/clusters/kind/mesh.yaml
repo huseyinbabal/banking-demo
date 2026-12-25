@@ -15,6 +15,25 @@ spec:
     kind: GitRepository
     name: flux-system
 ---
+# Mesh'teki pod'un ağı ztunnel hazır olmadan kurulamaz.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gateway
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: mesh
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  path: ./gitops/gateway
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 # Yalnızca izlemek içindir; hiçbir adım bunu beklemez.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

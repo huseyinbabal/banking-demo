@@ -4,7 +4,7 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 
-const TRANSFER = 'http://transfer:8082';
+const TRANSFER = 'http://apisix-gateway.apisix';
 const SIMULATOR = 'http://fast-gateway:8382/simulator/behaviors';
 const SENDER = 'TR760006200000000000001002';
 const JSON_BODY = { 'Content-Type': 'application/json' };
@@ -87,7 +87,8 @@ export default function () {
 
 function untilAnswered(send) {
   let response = send();
-  for (let i = 0; i < 60 && (response.status === 0 || response.status >= 500); i++) {
+  const again = ({ status }) => status === 0 || status === 429 || status >= 500;
+  for (let i = 0; i < 60 && again(response); i++) {
     sleep(1);
     response = send();
   }

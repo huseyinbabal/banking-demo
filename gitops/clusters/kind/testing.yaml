@@ -146,6 +146,32 @@ spec:
     kind: GitRepository
     name: flux-system
 ---
+# Gateway bozulursa servislerin güncellenmesi durmasın diye ayrıdır.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: testing-gateway
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: gateway
+    - name: testing-apps
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./gitops/base/gateway
+  targetNamespace: testing
+  prune: true
+  wait: true
+  healthCheckExprs:
+    - apiVersion: apisix.apache.org/v2
+      kind: ApisixRoute
+      inProgress: "!has(status.conditions) || !status.conditions.exists(e, e.type == 'Accepted' && e.observedGeneration == metadata.generation)"
+      current: status.conditions.exists(e, e.type == 'Accepted' && e.status == 'True')
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 # Okuyacağı tabloyu ve publication'ı transfer'in migration'ı oluşturur.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
