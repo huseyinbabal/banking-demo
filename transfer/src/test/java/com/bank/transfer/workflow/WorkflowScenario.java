@@ -3,10 +3,14 @@ package com.bank.transfer.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.bank.stockorder.events.v1.StockOrderFinished;
 import com.bank.transfer.InfrastructureTestConfiguration;
 import com.bank.transfer.ProtobufPayload;
 import com.bank.transfer.TransferClient;
-import com.bank.transfer.events.v1.FailureCode;
+import com.bank.transfer.events.v1.TransferFinished;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Message;
+import com.google.protobuf.Parser;
 import io.temporal.api.enums.v1.WorkflowExecutionStatus;
 import io.temporal.client.WorkflowClient;
 import java.time.Duration;
@@ -81,18 +85,30 @@ abstract class WorkflowScenario {
 
   /** Müşteriye bildirilecek sonuçlar: {@code COMPLETED} ya da {@code REJECTED FAST_REJECTED}. */
   List<String> eventsOf(UUID transferId) {
-    return jdbc
-        .sql("SELECT payload FROM outbox WHERE aggregateid = :id")
+    return jdbc.sql("SELECT type, payload FROM outbox WHERE aggregateid = :id")
         .param("id", transferId.toString())
-        .query(byte[].class)
-        .list()
-        .stream()
-        .map(ProtobufPayload::transferIn)
-        .map(event ->
-            event.getFailureCode() == FailureCode.FAILURE_CODE_UNSPECIFIED
-                ? event.getOutcome().name()
-                : event.getOutcome() + " " + event.getFailureCode())
-        .toList();
+        .query((row, number) -> {
+          var message = ProtobufPayload.messageOf(row.getBytes("payload"));
+          return row.getString("type").equals("StockOrderFinished")
+              ? resultOf(StockOrderFinished.parser(), message)
+              : resultOf(TransferFinished.parser(), message);
+        })
+        .list();
+  }
+
+  /** İki olayda da alanların adı aynıdır; verilmeyen hata kodu yazılmaz. */
+  private static String resultOf(Parser<? extends Message> parser, byte[] bytes) {
+    try {
+      var event = parser.parseFrom(bytes);
+      var fields = event.getDescriptorForType();
+      var outcome = event.getField(fields.findFieldByName("outcome"));
+      var code = fields.findFieldByName("failure_code");
+      return event.getAllFields().containsKey(code)
+          ? outcome + " " + event.getField(code)
+          : outcome.toString();
+    } catch (InvalidProtocolBufferException e) {
+      throw new AssertionError(e);
+    }
   }
 
   /** Temporal arayüzünü açan herkes geçmişi görür (AC-41). */
