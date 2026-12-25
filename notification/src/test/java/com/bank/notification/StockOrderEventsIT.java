@@ -9,10 +9,12 @@ import static org.awaitility.Awaitility.await;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -206,7 +208,7 @@ class StockOrderEventsIT {
   /** Bu testin emrine ait DLT mesajları; topic'in bugünkü sonuna kadar okunur. */
   private List<String> deadLetters() {
     var letters = new ArrayList<ConsumerRecord<String, String>>();
-    try (var consumer = consumers.createConsumer("dlt-reader", null)) {
+    try (var consumer = consumers.createConsumer("dlt-reader", null, null, asText())) {
       if (consumer.listTopics().containsKey(DLT)) {
         var partition = List.of(new TopicPartition(DLT, 0));
         consumer.assign(partition);
@@ -221,5 +223,11 @@ class StockOrderEventsIT {
         .filter(letter -> orderId.toString().equals(letter.key()))
         .map(ConsumerRecord::value)
         .toList();
+  }
+
+  private static Properties asText() {
+    var properties = new Properties();
+    properties.put("value.deserializer", StringDeserializer.class.getName());
+    return properties;
   }
 }
