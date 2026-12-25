@@ -11,10 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -191,7 +193,7 @@ class EventErrorsIT {
   /** Bu testin havalesine ait DLT mesajları; topic'in bugünkü sonuna kadar okunur. */
   private List<ConsumerRecord<String, String>> deadLetters() {
     var letters = new ArrayList<ConsumerRecord<String, String>>();
-    try (var consumer = consumers.createConsumer("dlt-reader", null)) {
+    try (var consumer = consumers.createConsumer("dlt-reader", null, null, asText())) {
       if (!consumer.listTopics().containsKey(DLT)) {
         return letters;
       }
@@ -208,6 +210,12 @@ class EventErrorsIT {
     }
     letters.removeIf(letter -> !transferId.toString().equals(letter.key()));
     return letters;
+  }
+
+  private static Properties asText() {
+    var properties = new Properties();
+    properties.put("value.deserializer", StringDeserializer.class.getName());
+    return properties;
   }
 
   private static String header(ConsumerRecord<String, String> letter, String name) {

@@ -21,7 +21,8 @@
   "transforms.outbox.table.fields.additional.error.on.missing": "false",
 
   "key.converter": "org.apache.kafka.connect.storage.StringConverter",
-  "value.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "io.debezium.converters.BinaryDataConverter",
+  "value.converter.delegate.converter.type": "org.apache.kafka.connect.storage.StringConverter",
 
   "topic.creation.default.partitions": "3",
   "topic.creation.default.replication.factor": "1"

@@ -635,6 +635,7 @@ Workflow'dan bildirim adımı çıkar; son adım sonucun yazılmasıdır. Günce
 |---|---|---|
 | Kafka | `apache/kafka:4.4.0` | KRaft, tek broker |
 | Debezium Connect | `quay.io/debezium/connect:3.8.0.Final` | PostgreSQL 18 ile #59'da kanıtlandı |
+| Schema Registry | `quay.io/apicurio/apicurio-registry:3.4.0` | Olayların Protobuf şemaları, kendi PostgreSQL'inde |
 | Kafka UI | `ghcr.io/huseyinbabal/kafka-ui:0.1.1` | Yalnızca yerel ortamda, topic'leri izlemek için |
 | Spring Kafka | 4.1.2 | Sürümü Spring Boot yönetir; yalnızca `notification`'da |
 | Testcontainers Kafka | Spring Boot yönetir | Test bağımlılığı |
@@ -648,7 +649,7 @@ notification/                            Kafka consumer; bildirim API'si silinir
 compose.yaml                             kafka, connect ve connector kurulumu eklenir
 ```
 
-Yerel portlar (yalnızca 127.0.0.1): Kafka `19092`, Connect `18083`, Kafka UI `18080` (`admin`/`admin`). Connect'in alışılmış portu `8083`'ü `transfer` örnekleri kullanır.
+Yerel portlar (yalnızca 127.0.0.1): Kafka `19092`, Connect `18083`, Kafka UI `18080` (`admin`/`admin`), Schema Registry `18084`. Connect'in alışılmış portu `8083`'ü `transfer` örnekleri kullanır.
 
 Komutlar değişmez (`./mvnw clean verify`, `docker compose up -d --build --wait`). Akışı elle izlemek için:
 

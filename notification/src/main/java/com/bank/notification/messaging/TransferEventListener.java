@@ -22,9 +22,14 @@ class TransferEventListener {
   }
 
   @KafkaListener(topics = "transfer.events")
-  void on(ConsumerRecord<String, String> event) {
+  void on(ConsumerRecord<String, byte[]> event) {
     if (reader.isOfType("TransferFinished", event)) {
-      service.send(reader.read(event, TransferFinished.class, TransferFinished::toNotification));
+      service.send(
+          reader.read(
+              event,
+              TransferFinished.class,
+              com.bank.transfer.events.v1.TransferFinished.class,
+              TransferFinished::from));
     }
   }
 }

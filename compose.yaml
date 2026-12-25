@@ -1,4 +1,4 @@
-# Yerel ortam: altı servis, altı veritabanı, Temporal, Kafka ve Debezium.
+# Yerel ortam: altı servis ve veritabanları, Temporal, Kafka, Debezium ve Schema Registry.
 # Kimlik doğrulama yoktur; portlar bu yüzden yalnızca bu makineden erişilebilir (127.0.0.1).
 # Parolalar yalnızca yerel ortam içindir.
 name: banking
@@ -93,6 +93,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://notification-db:5432/notification
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://registry:8080/apis/registry/v3
     ports:
       - "127.0.0.1:8482:8482"
     depends_on:
@@ -169,6 +170,27 @@ services:
       <<: *healthy
       timeout: 10s
       test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+
+  # Olayların Protobuf şemaları (SPEC-schema-registry 3.5). Uyumsuz sürümü reddeder.
+  registry:
+    image: quay.io/apicurio/apicurio-registry:3.4.0
+    environment:
+      APICURIO_STORAGE_KIND: sql
+      APICURIO_STORAGE_SQL_KIND: postgresql
+      APICURIO_DATASOURCE_URL: jdbc:postgresql://registry-db:5432/registry
+      APICURIO_DATASOURCE_USERNAME: registry
+      APICURIO_DATASOURCE_PASSWORD: registry
+      APICURIO_DATASOURCE_JDBC_INITIAL_SIZE: 2
+      APICURIO_DATASOURCE_JDBC_MIN_SIZE: 2
+      APICURIO_RULES_GLOBAL_COMPATIBILITY: BACKWARD
+    ports:
+      - "127.0.0.1:18084:8080"
+    depends_on:
+      registry-db:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthy
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/apis/registry/v3/system/info"]
 
   # Topic ve mesajları gösterir: http://localhost:18080 (admin/admin ya da viewer/viewer).
   # İmajda kabuk olmadığı için sağlık kontrolü yoktur.
@@ -302,6 +324,18 @@ services:
       <<: *healthy
       test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=notification"]
 
+  registry-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: registry
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: registry
+    volumes:
+      - registry-data:/var/lib/postgresql
+    healthcheck:
+      <<: *healthy
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=registry"]
+
   # Debezium için logical WAL. Debezium uzun süre kapalı kalırsa biriken WAL diski doldurmasın diye sınırlıdır.
   transfer-db:
     <<: *postgres
@@ -326,5 +360,6 @@ volumes:
   fraud-data:
   fast-gateway-data:
   notification-data:
+  registry-data:
   stock-data:
   transfer-data:

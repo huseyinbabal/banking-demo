@@ -31,6 +31,8 @@ spec:
                 secretKeyRef:
                   name: notification-password
                   key: password
+            - name: SCHEMA_REGISTRY_URL
+              value: http://registry-app-service:8080/apis/registry/v3
             - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
               value: kafka-kafka-bootstrap:9094
             - name: SPRING_KAFKA_SECURITY_PROTOCOL

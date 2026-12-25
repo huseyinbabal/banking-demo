@@ -2,8 +2,11 @@ package com.bank.notification.messaging;
 
 import com.bank.notification.domain.IdempotencyConflictException;
 import java.time.Duration;
+import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +15,7 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.ListenerExecutionFailedException;
@@ -27,7 +31,12 @@ class EventErrorConfiguration {
   private static final Logger log = LoggerFactory.getLogger(EventErrorConfiguration.class);
 
   @Bean
-  DefaultErrorHandler eventErrorHandler(KafkaAdmin admin, KafkaTemplate<?, ?> kafka) {
+  DefaultErrorHandler eventErrorHandler(KafkaAdmin admin, ProducerFactory<?, ?> producers) {
+    // Mesaj DLT'ye geldiği baytlarla yazılır.
+    var kafka =
+        new KafkaTemplate<>(
+            producers,
+            Map.of(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class));
     var deadLetters =
         new DeadLetterPublishingRecoverer(
             kafka, (event, e) -> new TopicPartition(dltOf(event), -1));
