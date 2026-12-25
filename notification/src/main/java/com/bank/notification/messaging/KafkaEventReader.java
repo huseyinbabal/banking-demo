@@ -1,5 +1,9 @@
 package com.bank.notification.messaging;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.Kind;
+import io.micrometer.observation.transport.SenderContext;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -16,9 +20,11 @@ class KafkaEventReader {
   private static final Logger log = LoggerFactory.getLogger(KafkaEventReader.class);
 
   private final JsonMapper json;
+  private final ObservationRegistry observations;
 
-  KafkaEventReader(JsonMapper json) {
+  KafkaEventReader(JsonMapper json, ObservationRegistry observations) {
     this.json = json;
+    this.observations = observations;
   }
 
   /** Tanınmayan tür hata değildir: servisin henüz bilmediği yeni bir olay olabilir. */
@@ -37,10 +43,23 @@ class KafkaEventReader {
   }
 
   /**
+   * Okuma izde Kafka'ya yapılan bir çağrı olarak da görünür. Tempo, izi sürdüren mesaj span'inden
+   * Kafka'ya bağlantı çıkarmaz; service graph'ta notification'ı Kafka'ya bu span bağlar.
+   */
+  <E, N> N read(
+      ConsumerRecord<String, String> event, Class<E> type, Function<E, N> toNotification) {
+    var kafka = new SenderContext<Object>((carrier, key, value) -> {}, Kind.CLIENT);
+    return Observation.createNotStarted("event.read", () -> kafka, observations)
+        .contextualName(event.topic() + " read")
+        .highCardinalityKeyValue("peer.service", "kafka")
+        .observe(() -> parse(event, type, toNotification));
+  }
+
+  /**
    * Olayın alanları tek tek geçerli olup birlikte tutarsız da olabilir; o da {@code
    * toNotification}'da anlaşılır.
    */
-  <E, N> N read(
+  private <E, N> N parse(
       ConsumerRecord<String, String> event, Class<E> type, Function<E, N> toNotification) {
     if (event.value() == null) {
       throw new InvalidEventException("Mesaj boş");

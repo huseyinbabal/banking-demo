@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.data.SpanData;
@@ -68,9 +69,15 @@ class TracingIT {
         .isEqualTo(PARENT_SPAN);
     assertThat(trace.toString())
         .contains("db.system.name=\"postgresql\"", "peer.service=\"notification-db\"", "INSERT")
-        // Service graph'ta transfer'in yazdığı Kafka ile aynı düğüm olsun.
-        .contains("peer.service=\"kafka\"")
         .doesNotContain(IBAN, AMOUNT);
+    // Tempo, üstü olan CONSUMER span'inden Kafka'ya ok çizmez; oku bu CLIENT span'i çizdirir.
+    assertThat(trace)
+        .filteredOn(s -> s.getKind() == SpanKind.CLIENT)
+        .filteredOn(
+            s -> "kafka".equals(s.getAttributes().get(AttributeKey.stringKey("peer.service"))))
+        .singleElement()
+        .extracting(SpanData::getName, SpanData::getParentSpanId)
+        .containsExactly("transfer.events read", consumer.getFirst().getSpanId());
   }
 
   /** Eski satırlarda iz yoktur; Debezium onların başlığını boş yazar. */
