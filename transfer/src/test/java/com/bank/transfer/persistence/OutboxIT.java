@@ -167,6 +167,18 @@ class OutboxIT {
   }
 
   @Test
+  void eventOfUntracedWorkHasNoTrace() {
+    transfers.complete(id);
+
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM outbox WHERE aggregateid = :id AND traceparent IS NULL")
+                .param("id", id.toString())
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+  }
+
+  @Test
   void ac60_oldNotificationMarksChangeNothing() {
     transfers.complete(id);
     var event = onlyEvent();

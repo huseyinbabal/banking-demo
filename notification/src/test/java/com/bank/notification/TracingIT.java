@@ -68,7 +68,50 @@ class TracingIT {
         .isEqualTo(PARENT_SPAN);
     assertThat(trace.toString())
         .contains("db.system.name=\"postgresql\"", "peer.service=\"notification-db\"", "INSERT")
+        // Service graph'ta transfer'in yazdığı Kafka ile aynı düğüm olsun.
+        .contains("peer.service=\"kafka\"")
         .doesNotContain(IBAN, AMOUNT);
+  }
+
+  /** Eski satırlarda iz yoktur; Debezium onların başlığını boş yazar. */
+  @Test
+  void eventWithoutATraceIsHandled() {
+    var withoutHeader = UUID.randomUUID();
+    var withEmptyHeader = UUID.randomUUID();
+    var event = finished(withEmptyHeader, AMOUNT, "COMPLETED", null);
+    event.headers().add("traceparent", null);
+
+    kafka.send(finished(withoutHeader, AMOUNT, "COMPLETED", null));
+    kafka.send(event);
+
+    await()
+        .until(() -> notificationsOf(withoutHeader) == 1 && notificationsOf(withEmptyHeader) == 1);
+  }
+
+  @Test
+  void repeatedEventOfATraceLeavesASingleNotification() {
+    var id = UUID.randomUUID();
+    for (var i = 0; i < 2; i++) {
+      var event = finished(id, AMOUNT, "COMPLETED", null);
+      event.headers().add("traceparent", parent().getBytes(StandardCharsets.UTF_8));
+      kafka.send(event);
+    }
+
+    await()
+        .until(() ->
+            recorded().stream()
+                    .filter(s -> s.getTraceId().equals(traceId))
+                    .filter(s -> s.getKind() == SpanKind.CONSUMER)
+                    .count()
+                == 2);
+    assertThat(notificationsOf(id)).isEqualTo(1);
+  }
+
+  private int notificationsOf(UUID transferId) {
+    return jdbc.sql("SELECT count(*) FROM notification WHERE transfer_id = ?")
+        .param(transferId)
+        .query(Integer.class)
+        .single();
   }
 
   /** PostgreSQL, reddettiği satırın bütün değerlerini hata metnine ekler. */

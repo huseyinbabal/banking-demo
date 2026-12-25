@@ -467,7 +467,7 @@ final class BankingEnvironment {
       }
     }
 
-    private void execute(String sql) {
+    void execute(String sql) {
       try (var connection = database.createConnection("");
           var statement = connection.createStatement()) {
         statement.executeUpdate(sql);

@@ -37,7 +37,15 @@ class TransferEventsIT {
 
     var outboxId =
         bank.transfer.query("SELECT id FROM outbox WHERE aggregateid = '%s'".formatted(id));
-    assertThat(event.headers()).contains("eventType:TransferFinished", "id:" + outboxId.getFirst());
+    var traceparent =
+        bank.transfer.query(
+            "SELECT traceparent FROM outbox WHERE aggregateid = '%s'".formatted(id));
+    assertThat(event.headers())
+        .contains(
+            "eventType:TransferFinished",
+            "id:" + outboxId.getFirst(),
+            "traceparent:" + traceparent.getFirst());
+    assertThat(traceparent.getFirst()).startsWith("00-");
     assertMatchesContract(event.value());
     var json = JsonMapper.shared().readTree(event.value());
     assertThat(json.at("/transferId").asString()).isEqualTo(id);
@@ -49,6 +57,26 @@ class TransferEventsIT {
   @Test
   void ac59_eventWrittenBeforeTheConnectorIsDeliveredToo() {
     awaitOnlyEventOf(bank.transferBeforeConnector);
+  }
+
+  /** Kolon eklenmeden önce yazılan satırlar gibi. */
+  @Test
+  void eventWithoutATraceIsDeliveredToo() {
+    var id = UUID.randomUUID().toString();
+    bank.transfer.execute(
+        """
+        INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload)
+        VALUES (gen_random_uuid(), 'transfer', '%1$s', 'TransferFinished',
+                '{"transferId": "%1$s", "senderIban": "TR060006200000000000001001",
+                  "receiverIban": "%2$s", "amount": "1.00", "outcome": "COMPLETED",
+                  "failureCode": null, "occurredAt": "2026-12-25T09:15:30Z"}')
+        """
+            .formatted(id, RECEIVER));
+
+    awaitOnlyEventOf(id);
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(() -> assertThat(notificationsOf(id)).containsExactly("COMPLETED"));
   }
 
   @Test
