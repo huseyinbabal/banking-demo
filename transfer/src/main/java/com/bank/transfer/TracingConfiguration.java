@@ -1,7 +1,10 @@
 package com.bank.transfer;
 
+import com.bank.transfer.workflow.ReplayAwareTracing;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
 import net.ttddyy.observation.tracing.DataSourceBaseContext;
 import org.springframework.boot.micrometer.observation.autoconfigure.ObservationRegistryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +24,12 @@ class TracingConfiguration {
             .observationPredicate((name, context) -> isTraced(context, registry));
   }
 
+  /** Temporal starter'ının izleyicisi bu varken kurulmaz. */
+  @Bean
+  io.opentracing.Tracer temporalTracer(OpenTelemetry otel) {
+    return ReplayAwareTracing.tracer(otel);
+  }
+
   /**
    * Sağlık sorguları ve arka plan görevleri izlenmez; SQL yalnızca izlenen bir işin parçasıysa
    * izlenir.
@@ -35,8 +44,14 @@ class TracingConfiguration {
     };
   }
 
-  /** Elenen iş de "şu anki gözlem" olarak kalır, ama boştur. */
+  /**
+   * Elenen iş de "şu anki gözlem" olarak kalır, ama boştur. Temporal activity'sinin span'ini
+   * Micrometer değil OpenTelemetry açar; orada gözlem yoktur, span vardır.
+   */
   private static boolean isTracing(Observation current) {
-    return current != null && !current.isNoop();
+    if (current != null) {
+      return !current.isNoop();
+    }
+    return Span.current().getSpanContext().isValid();
   }
 }

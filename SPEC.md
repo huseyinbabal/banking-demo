@@ -1335,7 +1335,7 @@ Servislerin birbiriyle konuşması Kiali'de canlı bir harita olarak görülür 
 
 #### 22.3.9 Dağıtık izleme
 
-Bir isteğin geçtiği servisler Grafana'da tek iz olarak açılır. Workflow'un izi (#157) ile bildirimin izi (#158) henüz bu ize bağlı değildir.
+Bir isteğin geçtiği servisler ve başlattığı workflow Grafana'da tek iz olarak açılır. Bildirimin izi (#158) henüz bu ize bağlı değildir.
 
 - **İzler Tempo'ya OTLP ile gönderilir:** `tempo.monitoring:4317` (gRPC) ve `:4318` (HTTP). Tempo tek kopyadır, mesh'in dışındadır; `testing`'deki pod'lar ona şifresiz bağlanır.
 - **İzler bir gün tutulur ve kalıcı değildir.** Tempo'nun pod'u yeniden açılınca silinirler.
@@ -1343,7 +1343,10 @@ Bir isteğin geçtiği servisler Grafana'da tek iz olarak açılır. Workflow'un
 - **Adres verilmezse iz gönderilmez** (`MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT`). Compose ve testler bu yüzden Tempo istemez. `testing`'de her istek izlenir; başka yerde varsayılan %10'dur (`MANAGEMENT_TRACING_SAMPLING_PROBABILITY`).
 - **Tempo kapalıyken servisler çalışır:** İzler arka planda gönderilir, gönderilemeyenler atılır.
 - **IBAN, tutar ve sorgu parametreleri izlere yazılmaz.** Hesap sorgusunun adresi kalıbıyla (`/accounts/{iban}`) görünür. PostgreSQL'in hata metnindeki satır ayrıntısı bunun için kapatılır; loglarda da görünmez.
-- **Sağlık sorguları ve arka plan görevleri izlenmez.**
+- **Sağlık sorguları ve arka plan görevleri izlenmez.** Activity'nin SQL'i izlenir; activity'nin span'ini Micrometer değil OpenTelemetry açar.
+- **Workflow izi isteğin izine bağlıdır.** Temporal SDK'nın OpenTracing interceptor'ları bağlamı Temporal başlığında taşır: istek, `StartWorkflow`, `RunWorkflow`, her activity denemesi (`RunActivity`) ve onun katılımcı çağrısı tek izdedir. Başarısız deneme hatalı görünür. Temporal kapalıyken alınıp sonradan başlatılan workflow'un izi isteğe bağlanmaz; onu arka plan görevi başlatır.
+- **Replay span üretmez.** Önbellekten atılan workflow baştan oynatılınca (pod silinince olduğu gibi) `RunWorkflow` yeniden açılmaz; workflow'u başlatanın bağlamı kullanılır, sonraki adımlar aynı izde kalır. **Bedeli:** Pod aniden ölürse ilk `RunWorkflow` span'i gönderilmemiş olur, replay'inki de yazılmaz; iz tek kalır ama o satır görünmez. Bu sürümden önce başlatılmış, başlığında iz bağlamı olmayan workflow'ların adımları ayrı izdedir.
+- **Temporal sunucusunun span'leri de Tempo'ya gider** (`OTEL_*` ortam değişkenleri). Havalenin izine bağlanmazlar: SDK bağlamı sunucuya giden gRPC isteğinde taşımaz. Worker'lar sunucuyu sürekli yokladığı için %10'u izlenir.
 - **Service graph'ı Tempo üretir.** `service-graphs` ve `span-metrics` işlemcileri izleri ölçüme çevirip Prometheus'a yazar; Grafana'daki Tempo veri kaynağı haritayı oradan çizer. Kiali'nin haritası bağlantılardan, bu harita izlerden çıkar.
 - **Tempo beklenmez:** Hiçbir Flux adımı ona bağlı değildir.
 

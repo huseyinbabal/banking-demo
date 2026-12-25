@@ -51,6 +51,11 @@
       <groupId>io.temporal</groupId>
       <artifactId>temporal-spring-boot-starter</artifactId>
     </dependency>
+    <!-- Temporal izleri OpenTracing ile açar; replay'de span açmayan izleyici bunun üstüne kurulur. -->
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-opentracing-shim</artifactId>
+    </dependency>
     <!-- Temporal grpc-netty-shaded kullanır; ikinci bir Netty eklenmez. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
