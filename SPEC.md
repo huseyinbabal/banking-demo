@@ -1418,6 +1418,18 @@ read -rs "URL?Slack webhook: " && { kubectl --context kind-banking-gitops -n tes
     'read -r VAULT_TOKEN; export VAULT_TOKEN VAULT_CACERT=/vault/tls/ca.crt; vault kv put secret/monitoring/slack webhook-url=-'; unset URL
 ```
 
+#### 22.3.14 API gateway
+
+Müşteri istekleri `transfer`'e doğrudan değil, Apache APISIX üzerinden gider. k6 de bu yolu kullanır.
+
+- **POST ve GET ayrı sınırlanır:** Bir istemci IP'si 10 saniyede en çok 60 `POST` ve 1500 `GET` gönderebilir; fazlası `transfer`'e ulaşmadan `429` alır. `POST` para hareketi ve bir Temporal akışı başlatır, `GET` ise sonucu saniyede bir soran müşteriden gelir. İkisi ayrı sayıldığı için dolan `POST` sınırı sonucun sorulmasını engellemez.
+- **`429` alan istek aynı `Idempotency-Key` ile yinelenir;** reddedilen istek hiç işlenmemiştir.
+- **Sayaç kopya başınadır:** İki gateway kopyası vardır ve ortak sayaç için Redis gerekirdi. İstekleri iki kopyaya da dağılan bir istemci sınırın en çok iki katını geçirebilir.
+- **Yalnızca yazılan uçlar açıktır:** `/transfers` ve `/stock-orders`. `/actuator` dahil geri kalan her adres `404` döner.
+- **Rotalar depodadır** (`ApisixRoute`, `gitops/base/gateway/`). APISIX Ingress Controller onları Kubernetes'ten okuyup kopyalara gönderir; etcd kurulmaz. APISIX'in belgeleri bu kipi deneysel sayar.
+- **Servisler gateway'i beklemez;** birbirleriyle konuşurken de kullanmazlar.
+- **Dışarıya port açılmaz:** `kubectl -n apisix port-forward svc/apisix-gateway 9080:80`. Bu yolla gelen herkesin IP'si aynı görünür (`127.0.0.1`).
+
 ### 22.4 Teknoloji ve yapı
 
 Sürümler 2026-12-24'te kontrol edildi. CloudNativePG 1.31 ve Flux 2.10, Kubernetes 1.37'yi desteklediğini yazıyor; Strimzi 1.4 "1.32 ve üstü" diyor.
@@ -1436,6 +1448,7 @@ Sürümler 2026-12-24'te kontrol edildi. CloudNativePG 1.31 ve Flux 2.10, Kubern
 | Debezium | 3.8.0.Final |
 | Vault | Bank-Vaults operatörü 1.25.0; Vault 2.0.4 |
 | External Secrets Operator | 3.0.0 |
+| Apache APISIX | 3.21.0 (chart 3.1.0; Ingress Controller 2.2.0) |
 | Apicurio Registry | 3.4.0 (operatörüyle aynı sürüm) |
 | k6 | operatör 1.8.0 (chart 4.8.0); k6 2.4.0 |
 
@@ -1446,7 +1459,8 @@ gitops/
   clusters/kind/             Flux'un izlediği klasör: Kustomization'lar ve sıraları
   operators/                 iki ortamın ortak operatörleri
   mesh/  monitoring/         Istio; Prometheus, Grafana, Tempo, Loki, Alloy ve Kiali
-  base/                      data/  registry/  temporal/  vault/  apps/  images/  cdc/
+  gateway/                   APISIX ve Ingress Controller'ı
+  base/                      data/  registry/  temporal/  vault/  apps/  gateway/  images/  cdc/
   envs/testing/  envs/prod/  namespace; apps/ imaj sürümleri; images/ ImagePolicy, ImageUpdateAutomation
   debezium-plugin/Dockerfile
   tests/                     dayanıklılık betiği ve k6 yükü
@@ -1466,6 +1480,7 @@ python3 gitops/tests/fraud_retry.py                    # testing'e bozuk bir fra
 python3 gitops/tests/traces.py                         # Tempo'ya deneme izi gönderir
 python3 gitops/tests/logs.py                           # testing'de iz kimliği yazan bir pod açar, sonra siler
 python3 gitops/tests/vault_secrets.py                  # Vault'a deneme değeri yazar ve liderini siler, sonra temizler
+python3 gitops/tests/rate_limit.py                     # gateway'e boş POST ve GET gönderir; havale oluşmaz
 python3 gitops/tests/kafka_access.py                   # transfer.events'e bir bozuk mesaj yazar; DLT'de kalır
 python3 gitops/tests/schema_registry.py                # bir registry pod'unu ve PostgreSQL primary'sini siler
 python3 gitops/tests/metrics.py                        # Kafka, PostgreSQL ve servis ölçümleri Prometheus'a geliyor mu

@@ -1,0 +1,43 @@
+# transfer'in dışarıya açık uçları (SPEC 22.3.14). Burada olmayan adres 404 döner.
+# Sınırlar istemcinin IP'si içindir ve her gateway kopyası kendi sayar.
+apiVersion: apisix.apache.org/v2
+kind: ApisixRoute
+metadata:
+  name: transfer
+spec:
+  ingressClassName: apisix
+  http:
+    # Her istek para hareketi ve bir Temporal akışı başlatır.
+    - name: create
+      match:
+        methods:
+          - POST
+        paths:
+          - /transfers
+          - /stock-orders
+      backends: &transfer
+        - serviceName: transfer
+          servicePort: 8082
+      plugins:
+        - name: limit-count
+          enable: true
+          config:
+            count: 60
+            time_window: 10
+            rejected_code: 429
+    # Müşteri sonucu her saniye sorar.
+    - name: read
+      match:
+        methods:
+          - GET
+        paths:
+          - /transfers/*
+          - /stock-orders/*
+      backends: *transfer
+      plugins:
+        - name: limit-count
+          enable: true
+          config:
+            count: 1500
+            time_window: 10
+            rejected_code: 429

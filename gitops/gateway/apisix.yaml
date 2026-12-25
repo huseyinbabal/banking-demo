@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apisix
+  labels:
+    istio.io/dataplane-mode: ambient
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: apisix
+  namespace: apisix
+spec:
+  interval: 1h
+  url: https://apache.github.io/apisix-helm-chart
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: apisix
+  namespace: apisix
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: apisix
+      version: 3.1.0
+      sourceRef:
+        kind: HelmRepository
+        name: apisix
+  # Kümede elle yapılan değişiklik geri alınır.
+  driftDetection:
+    mode: enabled
+  install:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+  values:
+    replicaCount: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+      maxUnavailable: null
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: apisix
+    # Yeni kopya ayrı düğüm bulamazsa güncelleme takılmasın.
+    updateStrategy:
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 768Mi
+    # Dışarıya port açılmaz (SPEC 22.3.7).
+    service:
+      type: ClusterIP
+    # Rotalar Kubernetes'te durur; controller onları kopyalara kendisi gönderir.
+    etcd:
+      enabled: false
+    apisix:
+      deployment:
+        role: traditional
+        role_traditional:
+          config_provider: yaml
+      admin:
+        enable_admin_ui: false
+      nginx:
+        # Varsayılanı düğümün çekirdek sayısıdır.
+        workerProcesses: 2
+    ingress-controller:
+      enabled: true
+      config:
+        # Gateway API kaynakları Istio'nundur (SPEC 22.3.8).
+        disableGatewayAPI: true
+        provider:
+          type: apisix-standalone
+      gatewayProxy:
+        name: apisix-config
+      webhook:
+        enabled: false
+      deployment:
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
