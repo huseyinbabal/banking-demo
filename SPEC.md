@@ -1367,6 +1367,16 @@ External Secrets Operator, Vault'taki sırları Kubernetes Secret'ına yazar. İ
 - **TLS:** Vault'un sertifikası doğrulanır. Bank-Vaults `monitoring`'e yalnızca CA sertifikasını kopyalar, anahtarını kopyalamaz.
 - **Güncelleme:** Vault'ta değişen değer Secret'a en geç bir dakikada gelir (`refreshInterval: 1m`). Vault erişilemezken mevcut Secret olduğu gibi kalır.
 
+#### 22.3.12 Ölçümler ve panolar
+
+Servislerin, PostgreSQL'in ve Kafka'nın ölçümleri Prometheus'ta toplanır. Panoları Grafana'da `banking` klasöründedir: Servisler, JVM, PostgreSQL ve Kafka.
+
+- **Servisler** ölçümlerini `/actuator/prometheus`'ta verir; her pod ayrı okunur. Actuator'dan yalnızca `health` ve `prometheus` açıktır.
+- **PostgreSQL** ölçümlerini CloudNativePG'nin kendisi verir. Failover, PostgreSQL panosundaki "Primary hangisi" panelinde görülür.
+- **İş sonuçları:** `transfer`, sonuçlanan havale ve hisse emirlerini `bank_results_total` ile sayar (`kind`, `outcome`, `failure_code`). Yeniden denenen bir adım aynı sonucu iki kez sayabilir; kesin sayı veritabanındadır.
+- **IBAN ve kimlik etiket olmaz:** Adresler kalıbıyla görünür (`/accounts/{iban}`).
+- **Panolar depodadır**, Grafana'da değiştirilemez. Ölçümler bir gün tutulur (22.3.8).
+
 ### 22.4 Teknoloji ve yapı
 
 Sürümler 2026-12-24'te kontrol edildi. CloudNativePG 1.31 ve Flux 2.10, Kubernetes 1.37'yi desteklediğini yazıyor; Strimzi 1.4 "1.32 ve üstü" diyor.
