@@ -82,6 +82,31 @@ spec:
     kind: GitRepository
     name: flux-system
 ---
+# Servisler henüz kullanmadığı için hiçbir adım bunu beklemez.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: testing-registry
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: testing-data
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./gitops/base/registry
+  targetNamespace: testing
+  prune: true
+  wait: true
+  healthCheckExprs:
+    - apiVersion: registry.apicur.io/v1
+      kind: ApicurioRegistry3
+      inProgress: "!has(status.observedGeneration) || status.observedGeneration != metadata.generation"
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 # İlk sürüm yayınlanana kadar hazır olmaz; bu yüzden başka hiçbir adım bunu beklemez.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

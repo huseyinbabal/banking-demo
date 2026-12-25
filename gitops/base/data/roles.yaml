@@ -50,6 +50,18 @@ spec:
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:
+  name: registry
+spec:
+  cluster:
+    name: postgres
+  name: registry
+  login: true
+  password:
+    mode: generate
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
   name: stock
 spec:
   cluster:

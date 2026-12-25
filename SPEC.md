@@ -1436,6 +1436,7 @@ Sürümler 2026-12-24'te kontrol edildi. CloudNativePG 1.31 ve Flux 2.10, Kubern
 | Debezium | 3.8.0.Final |
 | Vault | Bank-Vaults operatörü 1.25.0; Vault 2.0.4 |
 | External Secrets Operator | 3.0.0 |
+| Apicurio Registry | 3.4.0 (operatörüyle aynı sürüm) |
 | k6 | operatör 1.8.0 (chart 4.8.0); k6 2.4.0 |
 
 ```text
@@ -1445,7 +1446,7 @@ gitops/
   clusters/kind/             Flux'un izlediği klasör: Kustomization'lar ve sıraları
   operators/                 iki ortamın ortak operatörleri
   mesh/  monitoring/         Istio; Prometheus, Grafana, Tempo, Loki, Alloy ve Kiali
-  base/                      data/  temporal/  vault/  apps/  images/  cdc/
+  base/                      data/  registry/  temporal/  vault/  apps/  images/  cdc/
   envs/testing/  envs/prod/  namespace; apps/ imaj sürümleri; images/ ImagePolicy, ImageUpdateAutomation
   debezium-plugin/Dockerfile
   tests/                     dayanıklılık betiği ve k6 yükü
@@ -1466,6 +1467,7 @@ python3 gitops/tests/traces.py                         # Tempo'ya deneme izi gö
 python3 gitops/tests/logs.py                           # testing'de iz kimliği yazan bir pod açar, sonra siler
 python3 gitops/tests/vault_secrets.py                  # Vault'a deneme değeri yazar ve liderini siler, sonra temizler
 python3 gitops/tests/kafka_access.py                   # transfer.events'e bir bozuk mesaj yazar; DLT'de kalır
+python3 gitops/tests/schema_registry.py                # bir registry pod'unu ve PostgreSQL primary'sini siler
 python3 gitops/tests/metrics.py                        # Kafka, PostgreSQL ve servis ölçümleri Prometheus'a geliyor mu
 git tag v1.1.0-rc.1 && git push origin v1.1.0-rc.1     # testing'e çıkar
 ```
