@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from resilience import Outcome, problems
+from resilience import Outcome, for_run, problems
 
 
 def consistent(**changes):
@@ -56,6 +56,30 @@ class ProblemsTest(unittest.TestCase):
 
     def test_missing_notification(self):
         self.assertIn("bildirimi yok: b", problems(consistent(notified={"a", "c"}), expected=3))
+
+
+class ForRunTest(unittest.TestCase):
+    def test_run_and_duration_are_written_and_the_rest_is_kept(self):
+        env = [
+            {"name": "RUN", "value": "local"},
+            {"name": "DURATION_SECONDS", "value": "30"},
+            {"name": "K6_PROMETHEUS_RW_STALE_MARKERS", "value": "true"},
+        ]
+        spec = {
+            "arguments": "--out x --tag testid=local",
+            "initializer": {"env": env},
+            "runner": {"env": env, "image": "k6"},
+        }
+
+        changed = for_run(spec, "primary-7", 180)
+
+        self.assertEqual(changed["arguments"], "--out x --tag testid=primary-7")
+        self.assertEqual(changed["runner"]["image"], "k6")
+        for part in ("initializer", "runner"):
+            values = {e["name"]: e["value"] for e in changed[part]["env"]}
+            self.assertEqual(values["RUN"], "primary-7")
+            self.assertEqual(values["DURATION_SECONDS"], "180")
+            self.assertEqual(values["K6_PROMETHEUS_RW_STALE_MARKERS"], "true")
 
 
 if __name__ == "__main__":

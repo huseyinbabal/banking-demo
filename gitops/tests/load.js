@@ -2,6 +2,7 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
+import { Counter, Trend } from 'k6/metrics';
 
 const TRANSFER = 'http://transfer:8082';
 const SIMULATOR = 'http://fast-gateway:8382/simulator/behaviors';
@@ -23,6 +24,10 @@ const TRANSFERS = 100;
 const STOCK_ORDERS = 20;
 const TOTAL = TRANSFERS + STOCK_ORDERS;
 
+// Grafana'daki "k6 yük testi" panosu için (SPEC 22.3.12).
+const results = new Counter('results');
+const settled = new Trend('settled_duration', true);
+
 export const options = {
   scenarios: {
     customers: {
@@ -41,6 +46,8 @@ export function setup() {
   for (const { receiver, behavior } of KINDS.filter((kind) => kind.behavior)) {
     const response = http.put(`${SIMULATOR}/${receiver}`, JSON.stringify(behavior), {
       headers: JSON_BODY,
+      // Ad verilmezse k6 adresi, yani IBAN'ı, ölçüm etiketine yazar.
+      tags: { name: 'simulator' },
     });
     if (response.status >= 300) exec.test.abort(`simülatör ayarlanamadı: ${response.status}`);
   }
@@ -56,10 +63,12 @@ export default function () {
     ? ['stock-orders', 'orderId', { symbol: 'THYAO', quantity: 1, price: '1.00' }]
     : ['transfers', 'transferId', { receiverIban: kind.receiver, amount: kind.amount || '1.00' }];
 
+  const begin = Date.now();
   const created = untilAnswered(() =>
     http.post(`${TRANSFER}/${path}`, JSON.stringify({ senderIban: SENDER, ...body }), {
       headers: { ...JSON_BODY, 'Idempotency-Key': `${__ENV.RUN}-${number}` },
       timeout: '5s',
+      tags: { name: path },
     }),
   );
   if (!check(created, { 'istek kabul edildi': (r) => r.status === 200 || r.status === 202 })) return;
@@ -71,6 +80,8 @@ export default function () {
     const answer = http.get(url, { timeout: '5s', tags: { name: path } });
     if (answer.status === 200) status = answer.json('status');
   }
+  results.add(1, { kind: path, status });
+  if (status !== 'PENDING') settled.add(Date.now() - begin, { kind: path });
   check(status, { 'işlem sonuçlandı': (s) => s !== 'PENDING' });
 }
 
