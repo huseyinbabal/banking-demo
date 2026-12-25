@@ -70,7 +70,7 @@ flowchart LR
     138 --> 141
 ```
 
-#1-#20, #32, #33, #43-#53, #58-#64, #69-#77, #131-#134, #136-#138, #155, #156 ve #158-#162 tamamlandı.
+#1-#20, #32, #33, #43-#53, #58-#64, #69-#77, #131-#134, #136-#138, #155, #156, #158-#162 ve #164 tamamlandı.
 
 **Sıradaki görev: #157.** Aşama 12 öne alındı (2026-12-25); #141 ondan sonradır. `v1.0.0-rc.2` `testing`'dedir; Flux sürümü kendisi seçip `main`'e yazdı. #135 servisler kümeye önce çıksın diye sonraya bırakıldı ve #140'ın `testing` kısmı öne alındı (2026-12-24). Vault `testing`'de kuruludur, servisler henüz kullanmaz. Aşama 11 (Kubernetes) öne alındı (2026-12-24); #126 ve #127 bekletiliyor, #125'in PR'ı açık. Aşama 1-8 bitti; #91 depo ayarıdır, onay ister ve bu sırayı bekletmez.
 

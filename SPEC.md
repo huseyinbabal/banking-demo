@@ -1295,6 +1295,10 @@ Depo herkese açıktır, içine parola konmaz. Her rol bir `DatabaseRole` kayna�
 
 - Üç düğüm, `replication.factor=3`, `min.insync.replicas=2`: bir düğüm ölünce olaylar akmaya devam eder.
 - `transfer.events`, `stock-order.events` ve DLT topic'leri `KafkaTopic` olarak yazılır (olay topic'leri 3 partition).
+- **Kimlik:** Kafka yalnızca parolayla (SCRAM-SHA-512) bağlanılan bir dinleyici sunar. `notification` ve `debezium` birer `KafkaUser`'dır; parolalarını User Operator üretir ve `kafka-user-…` Secret'larına yazar. Dinleyicide TLS yoktur, trafiği mesh şifreler.
+- **İzinler:** Yazılmamış her şey reddedilir. `notification` iki olay topic'ini okur, kendi DLT'lerine yazar; `debezium` olayları ve nabzı yazar, Connect'in kendi topic'lerini kullanır. Her biri yalnızca kendi grubunu kullanır. Strimzi'nin kendi parçaları sertifikayla bağlanır ve bu kurallara girmez.
+- **Yetki hatasında durmaz:** Spring Kafka böyle bir hatada dinleyiciyi kalıcı durdurur; `notification` bunun yerine 10 sn'de bir yeniden dener. Parola değişirse pod yeniden başlatılır.
+- Compose'daki Kafka kimlik sormaz.
 - Debezium eklentisi, bizim yayınladığımız küçük bir imajdan Kubernetes image volume ile bağlanır. Strimzi'nin kümede imaj derlemesi için registry'ye yazma parolası gerekirdi.
 - **Slot failover'ı:** Okuma konumu PostgreSQL'deki replication slot'tadır. Yeni primary'de bulunması için `synchronizeLogicalDecoding`, `sync_replication_slots`, `hot_standby_feedback` ve Debezium'da `slot.failover=true` gerekir. Yoksa failover'dan sonra olaylar kaybolabilir.
 - **Arka arkaya iki failover** slot'u yine de silebilir: yeni katılan replikada slot, Debezium yeni primary'den okuyana kadar geçicidir ve o replika primary olursa kaybolur. Bu yüzden `snapshot.mode=when_needed` kullanılır: okuma konumu bulunamazsa `outbox` baştan okunur. Satırlar silinmediği için olay kaybolmaz; tekrarları `notification` eler (AC-55).
@@ -1461,6 +1465,7 @@ python3 gitops/tests/fraud_retry.py                    # testing'e bozuk bir fra
 python3 gitops/tests/traces.py                         # Tempo'ya deneme izi gönderir
 python3 gitops/tests/logs.py                           # testing'de iz kimliği yazan bir pod açar, sonra siler
 python3 gitops/tests/vault_secrets.py                  # Vault'a deneme değeri yazar ve liderini siler, sonra temizler
+python3 gitops/tests/kafka_access.py                   # transfer.events'e bir bozuk mesaj yazar; DLT'de kalır
 python3 gitops/tests/metrics.py                        # Kafka, PostgreSQL ve servis ölçümleri Prometheus'a geliyor mu
 git tag v1.1.0-rc.1 && git push origin v1.1.0-rc.1     # testing'e çıkar
 ```
@@ -1512,7 +1517,7 @@ Bütün komutlar kümeyi açıkça yazar; geçerli context başka bir küme olab
 - **Önce sor:** PostgreSQL ya da Kafka kaynağını silmek veya yeniden oluşturmak, senkron kopyalamayı gevşetmek, kararlı etiket göndermek, `prod`'da pod silmek, kind dışında bir kümeye kurmak.
 - **Asla:** Depoya parola koyma. GitHub token'ını yazdırma ya da kind dışında bir kümeye koyma. `prod`'un kuralını `rc` alacak biçimde genişletme. Replikadan bakiye okuma. Bu kimlik doğrulamasız sistemi dışarıya açma.
 
-Kapsam dışı: bulut kümesi, Ingress ve TLS, yedekleme ve geri yükleme, otomatik ölçekleme, Debezium ve operatör sürümlerinin otomatik güncellenmesi, Kafka UI, Kafka kimlik doğrulaması, Compose'daki verinin taşınması.
+Kapsam dışı: bulut kümesi, Ingress ve TLS, yedekleme ve geri yükleme, otomatik ölçekleme, Debezium ve operatör sürümlerinin otomatik güncellenmesi, Kafka UI, Compose'daki verinin taşınması.
 
 Uygulanınca 16. bölümdeki "Kubernetes" kapsam dışı satırı, 9-11 ve 20.2-20.3 güncellenir.
 
