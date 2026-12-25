@@ -1,0 +1,229 @@
+# Alarm kurallarının birim testi (SPEC 22.3.13). alert_rules.py çalıştırır.
+rule_files:
+  - rules.yaml
+evaluation_interval: 30s
+tests:
+  - name: kapalı servis bildirilir, ayaktaki bildirilmez
+    interval: 30s
+    input_series:
+      - series: kube_deployment_status_replicas_available{namespace="testing",deployment="stock"}
+        values: 1x4 0x10
+      - series: kube_deployment_spec_replicas{namespace="testing",deployment="stock"}
+        values: 1x4 0x10
+      - series: kube_deployment_status_replicas_available{namespace="testing",deployment="account"}
+        values: 3x14
+      - series: kube_deployment_spec_replicas{namespace="testing",deployment="account"}
+        values: 3x14
+    alert_rule_test:
+      # Yeniden açılan bir pod kadar kısa kesinti alarm olmaz.
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              channel: slack
+              namespace: testing
+              deployment: stock
+            exp_annotations:
+              summary: stock kapalı
+              description: >-
+                Çalışan pod yok.
+                `kubectl -n testing describe deploy stock` ve pod'un loguna bak.
+  - name: eksik pod
+    interval: 1m
+    input_series:
+      - series: kube_deployment_status_replicas_available{namespace="testing",deployment="transfer"}
+        values: 2x10
+      - series: kube_deployment_spec_replicas{namespace="testing",deployment="transfer"}
+        values: 3x10
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceDegraded
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ServiceDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+              namespace: testing
+              deployment: transfer
+            exp_annotations:
+              summary: transfer eksik pod ile çalışıyor
+              description: >-
+                1 pod 5 dakikadır hazır değil.
+                `kubectl -n testing get pods` ile hangisi olduğuna bak.
+  - name: hata oranı HTTP ve gRPC'yi birlikte sayar, az sayıda hatayı ve sağlık sorgusunu saymaz
+    interval: 1m
+    input_series:
+      - series: grpc_server_seconds_count{job="monitoring/services",service="account",grpc_status_code="OK"}
+        values: 0+80x15
+      - series: grpc_server_seconds_count{job="monitoring/services",service="account",grpc_status_code="UNAVAILABLE"}
+        values: 0+20x15
+      # İşin gereği olan ret, hata değildir.
+      - series: grpc_server_seconds_count{job="monitoring/services",service="fraud",grpc_status_code="FAILED_PRECONDITION"}
+        values: 0+50x15
+      - series: http_server_requests_seconds_count{job="monitoring/services",service="transfer",status="500",uri="/transfers"}
+        values: 0 1x15
+      - series: http_server_requests_seconds_count{job="monitoring/services",service="stock",status="503",uri="/actuator/health/readiness"}
+        values: 0+60x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServiceErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+              service: account
+            exp_annotations:
+              summary: account çağrılarının %20'si hata veriyor
+              description: >-
+                Grafana'da Servisler panosunda hangi çağrı olduğuna,
+                Loki'de servisin hata loglarına bak.
+  - name: PostgreSQL replikası eksik; Debezium replika sayılmaz
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_replication_replay_diff_bytes{job="monitoring/postgres",pod="postgres-1",application_name="postgres-2"}
+        values: 0x10
+      - series: cnpg_pg_stat_replication_replay_diff_bytes{job="monitoring/postgres",pod="postgres-1",application_name="Debezium Streaming"}
+        values: 0x10
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PostgresReplicaMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+            exp_annotations:
+              summary: PostgreSQL'e bağlı replika 1, beklenen 2
+              description: >-
+                Primary da düşerse geçilecek kopya azalır.
+                `kubectl -n testing get cluster postgres` ve replikanın loguna bak.
+  - name: iki replika da bağlı
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_replication_replay_diff_bytes{job="monitoring/postgres",pod="postgres-1",application_name="postgres-2"}
+        values: 0x10
+      - series: cnpg_pg_stat_replication_replay_diff_bytes{job="monitoring/postgres",pod="postgres-1",application_name="postgres-3"}
+        values: 0x10
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PostgresReplicaMissing
+        exp_alerts: []
+  - name: geride kalan replika
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_lag{job="monitoring/postgres",pod="postgres-2"}
+        values: 90x10
+      - series: cnpg_pg_replication_lag{job="monitoring/postgres",pod="postgres-3"}
+        values: 1x10
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PostgresReplicaLagging
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+              pod: postgres-2
+            exp_annotations:
+              summary: postgres-2 primary'nin 1m 30s gerisinde
+              description: >-
+                PostgreSQL panosunda WAL hızına, düğümün diskine ve yüküne bak.
+  - name: Debezium durdu; replikadaki kopya slot'un kapalı olması olağandır
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_slots_active{job="monitoring/postgres",pod="postgres-1",slot_name="transfer_outbox"}
+        values: 0x10
+      - series: cnpg_pg_replication_in_recovery{job="monitoring/postgres",pod="postgres-1"}
+        values: 0x10
+      - series: cnpg_pg_replication_slots_active{job="monitoring/postgres",pod="postgres-2",slot_name="transfer_outbox"}
+        values: 0x10
+      - series: cnpg_pg_replication_in_recovery{job="monitoring/postgres",pod="postgres-2"}
+        values: 1x10
+      - series: cnpg_pg_replication_slots_pg_wal_lsn_diff{job="monitoring/postgres",pod="postgres-1",slot_name="transfer_outbox"}
+        values: 209715200x10
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DebeziumStopped
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              channel: slack
+              pod: postgres-1
+              slot_name: transfer_outbox
+            exp_annotations:
+              summary: Debezium outbox'ı okumuyor
+              description: >-
+                Bildirimler gitmiyor, WAL birikiyor.
+                `kubectl -n testing get kafkaconnector transfer-outbox -o yaml` ile hatasına bak.
+      - eval_time: 6m
+        alertname: DebeziumSlotGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+              pod: postgres-1
+              slot_name: transfer_outbox
+            exp_annotations:
+              summary: Debezium 200MiB geride
+              description: >-
+                Sınıra (max_slot_wal_keep_size) varırsa slot düşer ve olay kaybolur.
+                Connector'ın ve Kafka'nın durumuna bak.
+  - name: Kafka'da eksik kopya ve biriken bildirim
+    interval: 1m
+    input_series:
+      - series: kafka_server_replicamanager_underreplicatedpartitions{job="monitoring/kafka",pod="kafka-node-0"}
+        values: 3x10
+      - series: kafka_server_replicamanager_underreplicatedpartitions{job="monitoring/kafka",pod="kafka-node-1"}
+        values: 4x10
+      - series: kafka_consumergroup_lag{consumergroup="notification",topic="transfer.events",partition="0"}
+        values: 40x10
+      - series: kafka_consumergroup_lag{consumergroup="notification",topic="transfer.events",partition="1"}
+        values: 41x10
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KafkaUnderReplicated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+            exp_annotations:
+              summary: Kafka'da 7 partition'ın kopyası eksik
+              description: >-
+                Bir düğüm kapalı ya da geride.
+                `kubectl -n testing get pods -l strimzi.io/kind=Kafka` ve Kafka panosuna bak.
+      - eval_time: 6m
+        alertname: NotificationLagHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+            exp_annotations:
+              summary: 81 bildirim bekliyor
+              description: >-
+                notification yetişemiyor ya da durmuş.
+                Pod'una, loguna ve Kafka panosundaki lag'e bak.
+  - name: sürekli yeniden başlayan pod; tek yeniden başlama alarm olmaz
+    interval: 1m
+    input_series:
+      - series: kube_pod_container_status_restarts_total{namespace="testing",pod="stock-1",container="stock"}
+        values: 0+1x20
+      - series: kube_pod_container_status_restarts_total{namespace="testing",pod="fraud-1",container="fraud"}
+        values: 0x10 1x10
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: PodRestarting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              channel: slack
+              namespace: testing
+              pod: stock-1
+            exp_annotations:
+              summary: stock-1 sürekli yeniden başlıyor
+              description: >-
+                Son 15 dakikada 15 kez.
+                `kubectl -n testing logs stock-1 --previous` ile neden kapandığına bak.

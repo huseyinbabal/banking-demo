@@ -69,6 +69,8 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/kubeconform.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
           PATH="$RUNNER_TEMP:$PATH" python3 .github/scripts/validate_manifests.py
+      - name: Alarm kuralları
+        run: python3 .github/scripts/alert_rules.py
       # Uçtan uca testler PR'da çalışmaz; en azından derlendikleri burada görülür.
       - name: Biçim ve derleme
         run: ./mvnw -B -ntp spotless:check test-compile

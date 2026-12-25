@@ -38,9 +38,196 @@ spec:
   values:
     fullnameOverride: monitoring
     cleanPrometheusOperatorObjectNames: true
-    # Alarm kapsam dışıdır.
+    # SPEC 22.3.13. Yalnızca channel=slack etiketli alarmlar gönderilir; chart'ın hazır alarmları
+    # Prometheus'ta görünür ama Slack'e gitmez.
     alertmanager:
-      enabled: false
+      config:
+        route:
+          receiver: "null"
+          group_by: [alertname, namespace]
+          group_wait: 30s
+          group_interval: 2m
+          repeat_interval: 4h
+          routes:
+            - receiver: slack
+              matchers:
+                - channel = slack
+        # Servis tamamen kapalıysa "eksik pod" ayrıca söylenmez.
+        inhibit_rules:
+          - source_matchers:
+              - alertname = ServiceDown
+            target_matchers:
+              - alertname = ServiceDegraded
+            equal: [namespace, deployment]
+        receivers:
+          - name: "null"
+          - name: slack
+            slack_configs:
+              # Adres Vault'tan gelir (secrets/slack.yaml); her gönderimde dosyadan okunur.
+              - api_url_file: /etc/alertmanager/slack/webhook-url
+                send_resolved: true
+                color: '{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}'
+                title: '{{ if eq .Status "resolved" }}:white_check_mark: Düzeldi{{ else }}:fire: Alarm{{ end }}: {{ .GroupLabels.alertname }}'
+                title_link: ""
+                text: |-
+                  {{ range .Alerts }}{{ if eq .Status "resolved" }}~{{ .Annotations.summary }}~
+                  {{ else }}*{{ .Annotations.summary }}*
+                  {{ .Annotations.description }}
+                  {{ end }}{{ end }}
+      alertmanagerSpec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 128Mi
+        # Secret'ı bekleyen adım bu kurulumu bekler. Zorunlu olsaydı ikisi de açılamazdı.
+        volumes:
+          - name: slack
+            secret:
+              secretName: alertmanager-slack
+              optional: true
+        volumeMounts:
+          - name: slack
+            mountPath: /etc/alertmanager/slack
+            readOnly: true
+    # Ayrı bir PrometheusRule kaynağı olsaydı ilk kurulumda CRD'si henüz bulunmazdı.
+    # Testleri: .github/scripts/alert_rules.yaml
+    additionalPrometheusRulesMap:
+      banking:
+        groups:
+          - name: servisler
+            rules:
+              - alert: ServiceDown
+                expr: |
+                  max by (namespace, deployment) (
+                    kube_deployment_status_replicas_available{namespace="testing",deployment=~"account|fast-gateway|fraud|notification|stock|transfer"}
+                  ) == 0
+                for: 1m
+                labels: {severity: critical, channel: slack}
+                annotations:
+                  summary: "{{ $labels.deployment }} kapalı"
+                  description: >-
+                    Çalışan pod yok.
+                    `kubectl -n testing describe deploy {{ $labels.deployment }}` ve pod'un loguna bak.
+              - alert: ServiceDegraded
+                expr: |
+                  max by (namespace, deployment) (
+                    kube_deployment_spec_replicas{namespace="testing",deployment=~"account|fast-gateway|fraud|notification|stock|transfer"}
+                  ) - max by (namespace, deployment) (
+                    kube_deployment_status_replicas_available{namespace="testing",deployment=~"account|fast-gateway|fraud|notification|stock|transfer"}
+                  ) > 0
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "{{ $labels.deployment }} eksik pod ile çalışıyor"
+                  description: >-
+                    {{ $value }} pod 5 dakikadır hazır değil.
+                    `kubectl -n testing get pods` ile hangisi olduğuna bak.
+              # Tek tük hata alarm olmaz: 5 dakikada en az 5 hata ve %5'in üstü.
+              - alert: ServiceErrorRate
+                expr: |
+                  100 * sum by (service) (
+                    rate(http_server_requests_seconds_count{job="monitoring/services",status=~"5..",uri!~"/actuator.*"}[5m])
+                    or rate(grpc_server_seconds_count{job="monitoring/services",grpc_status_code=~"UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL|UNKNOWN|RESOURCE_EXHAUSTED|CANCELLED"}[5m])
+                  ) / sum by (service) (
+                    rate(http_server_requests_seconds_count{job="monitoring/services",uri!~"/actuator.*"}[5m])
+                    or rate(grpc_server_seconds_count{job="monitoring/services"}[5m])
+                  ) > 5
+                  and sum by (service) (
+                    increase(http_server_requests_seconds_count{job="monitoring/services",status=~"5..",uri!~"/actuator.*"}[5m])
+                    or increase(grpc_server_seconds_count{job="monitoring/services",grpc_status_code=~"UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL|UNKNOWN|RESOURCE_EXHAUSTED|CANCELLED"}[5m])
+                  ) >= 5
+                for: 2m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "{{ $labels.service }} çağrılarının %{{ $value | printf \"%.0f\" }}'si hata veriyor"
+                  description: >-
+                    Grafana'da Servisler panosunda hangi çağrı olduğuna,
+                    Loki'de servisin hata loglarına bak.
+              - alert: PodRestarting
+                expr: |
+                  sum by (namespace, pod) (
+                    increase(kube_pod_container_status_restarts_total{namespace="testing"}[15m])
+                  ) > 2.5
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "{{ $labels.pod }} sürekli yeniden başlıyor"
+                  description: >-
+                    Son 15 dakikada {{ $value | printf "%.0f" }} kez.
+                    `kubectl -n testing logs {{ $labels.pod }} --previous` ile neden kapandığına bak.
+          - name: postgresql
+            rules:
+              # Debezium da WAL okur ve bu ölçümde görünür; replika değildir.
+              - alert: PostgresReplicaMissing
+                expr: |
+                  (
+                    count(cnpg_pg_stat_replication_replay_diff_bytes{job="monitoring/postgres",application_name=~"postgres-.+"})
+                    or vector(0)
+                  ) < 2
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "PostgreSQL'e bağlı replika {{ $value }}, beklenen 2"
+                  description: >-
+                    Primary da düşerse geçilecek kopya azalır.
+                    `kubectl -n testing get cluster postgres` ve replikanın loguna bak.
+              - alert: PostgresReplicaLagging
+                expr: max by (pod) (cnpg_pg_replication_lag{job="monitoring/postgres"}) > 30
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "{{ $labels.pod }} primary'nin {{ $value | humanizeDuration }} gerisinde"
+                  description: >-
+                    PostgreSQL panosunda WAL hızına, düğümün diskine ve yüküne bak.
+              # Replikalardaki kopya slot hep kapalıdır; yalnızca primary'ninkine bakılır.
+              - alert: DebeziumStopped
+                expr: |
+                  max by (pod, slot_name) (
+                    cnpg_pg_replication_slots_active{job="monitoring/postgres",slot_name="transfer_outbox"}
+                    and on (pod) (cnpg_pg_replication_in_recovery{job="monitoring/postgres"} == 0)
+                  ) == 0
+                for: 5m
+                labels: {severity: critical, channel: slack}
+                annotations:
+                  summary: Debezium outbox'ı okumuyor
+                  description: >-
+                    Bildirimler gitmiyor, WAL birikiyor.
+                    `kubectl -n testing get kafkaconnector transfer-outbox -o yaml` ile hatasına bak.
+              # Sınır 1 GiB'dır (max_slot_wal_keep_size).
+              - alert: DebeziumSlotGrowing
+                expr: |
+                  max by (pod, slot_name) (
+                    cnpg_pg_replication_slots_pg_wal_lsn_diff{job="monitoring/postgres",slot_name="transfer_outbox"}
+                    and on (pod) (cnpg_pg_replication_in_recovery{job="monitoring/postgres"} == 0)
+                  ) > 128 * 1024 * 1024
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "Debezium {{ $value | humanize1024 }}B geride"
+                  description: >-
+                    Sınıra (max_slot_wal_keep_size) varırsa slot düşer ve olay kaybolur.
+                    Connector'ın ve Kafka'nın durumuna bak.
+          - name: kafka
+            rules:
+              - alert: KafkaUnderReplicated
+                expr: sum(kafka_server_replicamanager_underreplicatedpartitions{job="monitoring/kafka"}) > 0
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "Kafka'da {{ $value }} partition'ın kopyası eksik"
+                  description: >-
+                    Bir düğüm kapalı ya da geride.
+                    `kubectl -n testing get pods -l strimzi.io/kind=Kafka` ve Kafka panosuna bak.
+              - alert: NotificationLagHigh
+                expr: sum(kafka_consumergroup_lag{consumergroup="notification"}) > 50
+                for: 5m
+                labels: {severity: warning, channel: slack}
+                annotations:
+                  summary: "{{ $value }} bildirim bekliyor"
+                  description: >-
+                    notification yetişemiyor ya da durmuş.
+                    Pod'una, loguna ve Kafka panosundaki lag'e bak.
     # kind bunları yalnızca düğümün kendi içinden dinler; açık kalsalar hep "çalışmıyor" görünürler.
     kubeControllerManager:
       enabled: false
